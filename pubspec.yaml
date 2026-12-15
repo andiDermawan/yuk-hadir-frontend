@@ -4,19 +4,36 @@ publish_to: none
 version: 1.0.0+1
 
 environment:
-  sdk: ^3.3.0
+  sdk: ^3.13.2
 
 dependencies:
   flutter:
     sdk: flutter
-  image_picker: ^1.1.2
+  dio: ^5.11.1
+  camera: ^0.12.2
+  google_mlkit_face_detection: ^1.0.3
+  google_mlkit_commons: ^1.0.3
+  tflite_flutter: ^0.12.1
+  image: ^4.13.1
+  geolocator: ^14.2.0
+  safe_device: ^1.4.1
+  device_info_plus: ^13.3.0
+  flutter_secure_storage: ^11.2.0
+  file_picker: ^13.6.1
+  image_picker: ^1.2.4
+  permission_handler: ^13.1.1
+  intl: ^0.20.3
+  uuid: ^4.7.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_lints: ^6.0.0
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/models/mobilefacenet.tflite
   fonts:
     - family: Jakarta
       fonts:

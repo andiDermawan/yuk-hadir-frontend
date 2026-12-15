@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'app/app_state.dart';
+import 'app/service_locator.dart';
 import 'nav.dart';
 import 'screens/attendance.dart';
 import 'screens/history.dart';
@@ -8,7 +10,10 @@ import 'screens/onboarding.dart';
 import 'screens/student.dart';
 import 'theme.dart';
 
-void main() => runApp(const YukHadirApp());
+void main() {
+  WidgetsFlutterBinding.ensureInitialized();
+  runApp(const YukHadirApp());
+}
 
 final Map<String, WidgetBuilder> screens = {
   ...onboardingScreens,
@@ -19,19 +24,46 @@ final Map<String, WidgetBuilder> screens = {
   ...lecturerScreens,
 };
 
-class YukHadirApp extends StatelessWidget {
-  const YukHadirApp({super.key});
+class YukHadirApp extends StatefulWidget {
+  const YukHadirApp({super.key, this.locator});
+
+  final ServiceLocator? locator;
+
+  @override
+  State<YukHadirApp> createState() => _YukHadirAppState();
+}
+
+class _YukHadirAppState extends State<YukHadirApp> {
+  late final AppState _appState;
+
+  @override
+  void initState() {
+    super.initState();
+    routeStack.clear();
+    _appState = AppState(locator: widget.locator ?? ServiceLocator.create());
+    AppState.setInstance(_appState);
+  }
+
+  @override
+  void dispose() {
+    AppState.clearInstanceIf(_appState);
+    _appState.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'YUKHADIR!',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
-      navigatorObservers: [StackObserver()],
-      initialRoute: '/Main',
-      onGenerateInitialRoutes: (name) => [_route(RouteSettings(name: name))],
-      onGenerateRoute: _route,
+    return AppScope(
+      appState: _appState,
+      child: MaterialApp(
+        title: 'YUKHADIR!',
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(),
+        navigatorObservers: [StackObserver()],
+        initialRoute: '/Main',
+        onGenerateInitialRoutes: (name) => [_route(RouteSettings(name: name))],
+        onGenerateRoute: _route,
+      ),
     );
   }
 

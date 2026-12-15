@@ -26,6 +26,10 @@
 	<string>$(FLUTTER_BUILD_NUMBER)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>YUKHADIR memerlukan akses kamera untuk pendaftaran wajah dan verifikasi presensi mahasiswa secara langsung.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>YUKHADIR memerlukan akses lokasi GPS untuk memastikan mahasiswa berada di dalam area kampus saat melakukan presensi.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

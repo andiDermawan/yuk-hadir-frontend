@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+import '../app/app_state.dart';
+import '../app/formatters.dart';
+import '../domain/models/attendance_record.dart';
+import '../domain/models/attendance_session.dart';
 import '../ui.dart';
 import 'attendance.dart';
 
@@ -7,13 +11,14 @@ final Map<String, WidgetBuilder> historyScreens = {
   'DetailRiwayat': (_) => const HistoryDetailScreen(),
 };
 
-const _records = [
-  ('Pemrograman Mobile', '14 Des · 08.12', 'Hadir', C.mint),
-  ('Basis Data', '11 Des · 10.02', 'Hadir', C.mint),
-  ('Rekayasa Perangkat Lunak', '10 Des · 13.20', 'Terlambat', C.yellow),
-  ('Jaringan Komputer', '9 Des', 'Izin', C.yellow),
-  ('Basis Data', '4 Des', 'Alpa', C.bad),
-];
+Color _statusColor(AttendanceStatus status) => switch (status) {
+      AttendanceStatus.hadir => C.mint,
+      AttendanceStatus.terlambat ||
+      AttendanceStatus.izin ||
+      AttendanceStatus.sakit =>
+        C.yellow,
+      AttendanceStatus.alpa || AttendanceStatus.belumAbsen => C.bad,
+    };
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -24,53 +29,121 @@ class HistoryScreen extends StatefulWidget {
 
 class _HistoryScreenState extends State<HistoryScreen> {
   String _filter = 'Semua';
+  bool _loaded = false;
 
   @override
-  Widget build(BuildContext context) => Screen(
-          title: 'Riwayat presensi',
-          nav: const BottomMenu.student('Riwayat'),
-          children: [
-            Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final f in const ['Semua', 'Hadir', 'Izin', 'Alpa'])
-                InkWell(
-                  onTap: () => setState(() => _filter = f),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: _filter == f ? C.amber : C.white,
-                      borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: C.line),
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_loaded) {
+      _loaded = true;
+      final app = AppScope.of(context);
+      if (app.auth.isAuthenticated &&
+          app.studentHistory.records.isEmpty &&
+          !app.studentHistory.isLoading) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) app.studentHistory.load();
+        });
+      }
+    }
+  }
+
+  bool _matchesFilter(AttendanceRecord record) {
+    if (_filter == 'Semua') return true;
+    return record.status.displayName == _filter;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    return ListenableBuilder(
+      listenable: app.studentHistory,
+      builder: (context, _) {
+        final records = app.studentHistory.records;
+        final filtered = records.where(_matchesFilter).toList();
+
+        return Screen(
+            title: 'Riwayat presensi',
+            nav: const BottomMenu.student('Riwayat'),
+            children: [
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final f in const [
+                  'Semua',
+                  'Hadir',
+                  'Terlambat',
+                  'Izin',
+                  'Sakit',
+                  'Alpa',
+                ])
+                  InkWell(
+                    onTap: () => setState(() => _filter = f),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 14, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: _filter == f ? C.amber : C.white,
+                        borderRadius: BorderRadius.circular(999),
+                        border: Border.all(color: C.line),
+                      ),
+                      child: T(f, size: 13, weight: semi),
                     ),
-                    child: T(f, size: 13, weight: semi),
                   ),
-                ),
-            ]),
-            for (final r in _records)
-              if (_filter == 'Semua' || _filter == r.$3)
-                AppCard([
-                  InfoRow('cal', r.$1,
-                      sub: r.$2,
-                      trailing: Pill(r.$3, r.$4),
-                      onTap: () => go(context, 'DetailRiwayat'))
-                ]),
-          ]);
+              ]),
+              if (app.studentHistory.isLoading && records.isEmpty)
+                const AppCard([
+                  InfoRow('clock', 'Memuat riwayat presensi...')
+                ])
+              else if (filtered.isEmpty)
+                const AppCard([
+                  InfoRow('hist', 'Belum ada catatan presensi',
+                      sub: 'Riwayat kehadiranmu akan muncul di sini')
+                ])
+              else
+                for (final r in filtered)
+                  AppCard([
+                    InfoRow(
+                      'cal',
+                      r.courseName,
+                      sub: '${AppFmt.shortDateTime(r.recordedAt)} · ${r.meetingLabel}',
+                      trailing: Pill(
+                          r.status.displayName, _statusColor(r.status)),
+                      onTap: () {
+                        app.selectedRecord = r;
+                        go(context, 'DetailRiwayat');
+                      },
+                    )
+                  ]),
+            ]);
+      },
+    );
+  }
 }
 
 class HistoryDetailScreen extends StatelessWidget {
   const HistoryDetailScreen({super.key});
 
   @override
-  Widget build(BuildContext context) =>
-      Screen(title: 'Detail presensi', back: 'Riwayat', children: [
-        const Preview('face', 'Foto saat presensi',
-            height: 200, iconSize: 88),
-        left(const Pill('Hadir · Pertemuan 13')),
-        attendanceSummary,
-        const AppCard([
-          InfoRow('shield', 'ID presensi', sub: 'YH-20261214-0812')
-        ]),
-        gapFill,
-        Btn('Kembali ke riwayat', () => go(context, 'Riwayat')),
-      ]);
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final rec = app.selectedRecord;
+    final badgeText = rec != null
+        ? '${rec.status.displayName} · ${rec.meetingLabel}'
+        : 'Detail presensi';
+
+    return Screen(title: 'Detail presensi', back: 'Riwayat', children: [
+      const Preview('face', 'Verifikasi biometrik on-device',
+          height: 200, iconSize: 88),
+      left(Pill(
+        badgeText,
+        rec != null ? _statusColor(rec.status) : C.mint,
+      )),
+      AttendanceSummaryCard(record: rec),
+      AppCard([
+        InfoRow('shield', 'ID presensi', sub: rec?.id ?? '-'),
+        if (rec?.note != null && rec!.note!.isNotEmpty)
+          InfoRow('doc', 'Catatan', sub: rec.note!),
+      ]),
+      gapFill,
+      Btn('Kembali ke riwayat', () => go(context, 'Riwayat')),
+    ]);
+  }
 }

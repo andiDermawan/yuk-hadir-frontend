@@ -1,3 +1,4 @@
+import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
 import 'icons.dart';
 import 'nav.dart';
@@ -145,34 +146,52 @@ class Btn extends StatelessWidget {
       {super.key, this.border = C.green, this.icon})
       : color = C.white;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final Color color;
   final Color? border;
   final String? icon;
 
   @override
-  Widget build(BuildContext context) => Material(
-        color: color,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: border == null
-              ? BorderSide.none
-              : BorderSide(color: border!, width: 2),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: SizedBox(
-            height: 52,
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                if (icon != null) ...[
-                  Ic(icon!, size: 20),
-                  const SizedBox(width: 8),
-                ],
-                T(label, size: 16, weight: bold),
-              ],
+  Widget build(BuildContext context) => Opacity(
+        opacity: onTap == null ? 0.55 : 1,
+        child: Material(
+          color: color,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: border == null
+                ? BorderSide.none
+                : BorderSide(color: border!, width: 2),
+          ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(14),
+            onTap: onTap,
+            child: SizedBox(
+              height: 52,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (icon != null) ...[
+                      Ic(icon!, size: 20),
+                      const SizedBox(width: 8),
+                    ],
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: bold,
+                          color: C.ink,
+                          height: 1.45,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
@@ -333,39 +352,108 @@ class Preview extends StatelessWidget {
 }
 
 class Camera extends StatelessWidget {
-  const Camera(this.label, this.progress, {super.key, this.ring = C.green});
+  const Camera(this.label, this.progress,
+      {super.key,
+      this.ring = C.green,
+      this.controller,
+      this.progressValue,
+      this.warning,
+      this.isBusy = false});
   final String label;
   final String progress;
   final Color ring;
+  final CameraController? controller;
+  final double? progressValue;
+  final String? warning;
+  final bool isBusy;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(16),
+  Widget build(BuildContext context) {
+    final hasCamera = controller != null && controller!.value.isInitialized;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(24),
+      child: Container(
         decoration: BoxDecoration(
             color: C.dark, borderRadius: BorderRadius.circular(24)),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
+        child: Stack(
           children: [
-            Container(
-              width: 220,
-              height: 280,
-              alignment: Alignment.center,
-              decoration: ShapeDecoration(
-                shape: OvalBorder(side: BorderSide(color: ring, width: 5)),
+            if (hasCamera)
+              Positioned.fill(
+                child: FittedBox(
+                  fit: BoxFit.cover,
+                  child: SizedBox(
+                    width: controller!.value.previewSize?.height ?? 480,
+                    height: controller!.value.previewSize?.width ?? 640,
+                    child: CameraPreview(controller!),
+                  ),
+                ),
               ),
-              child: const Ic('face', size: 120, color: C.mint, width: 1),
+            if (hasCamera)
+              Positioned.fill(
+                child: Container(color: Colors.black.withAlpha(80)),
+              ),
+            SizedBox(
+              width: double.infinity,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      width: 220,
+                      height: 280,
+                      alignment: Alignment.center,
+                      decoration: ShapeDecoration(
+                        shape: OvalBorder(side: BorderSide(color: ring, width: 5)),
+                      ),
+                      child: isBusy
+                          ? const CircularProgressIndicator(color: C.mint)
+                          : hasCamera
+                              ? null
+                              : const Ic('face',
+                                  size: 120, color: C.mint, width: 1),
+                    ),
+                    if (progressValue != null) ...[
+                      const SizedBox(height: 14),
+                      SizedBox(
+                        width: 220,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(999),
+                          child: LinearProgressIndicator(
+                            value: progressValue!.clamp(0.0, 1.0),
+                            minHeight: 6,
+                            color: ring,
+                            backgroundColor: Colors.white24,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 14),
+                    T(label,
+                        size: 15,
+                        weight: semi,
+                        color: C.white,
+                        align: TextAlign.center),
+                    if (warning != null && warning!.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      T(warning!,
+                          size: 12,
+                          weight: semi,
+                          color: C.yellow,
+                          align: TextAlign.center),
+                    ],
+                    const SizedBox(height: 10),
+                    T(progress,
+                        size: 13, color: C.mint, align: TextAlign.center),
+                  ],
+                ),
+              ),
             ),
-            const SizedBox(height: 18),
-            T(label,
-                size: 15,
-                weight: semi,
-                color: C.white,
-                align: TextAlign.center),
-            const SizedBox(height: 18),
-            T(progress, size: 13, color: C.mint),
           ],
         ),
-      );
+      ),
+    );
+  }
 }
 
 class Labeled extends StatelessWidget {
@@ -409,49 +497,79 @@ class Field extends StatelessWidget {
 }
 
 class Select extends StatefulWidget {
-  const Select(this.label, this.options, {super.key});
+  const Select(this.label, this.options,
+      {super.key, this.value, this.onChanged});
   final String label;
   final List<String> options;
+  final String? value;
+  final ValueChanged<String>? onChanged;
 
   @override
   State<Select> createState() => _SelectState();
 }
 
 class _SelectState extends State<Select> {
-  late String value = widget.options.first;
+  late String? _value = widget.value ??
+      (widget.options.isNotEmpty ? widget.options.first : null);
 
   @override
-  Widget build(BuildContext context) => Labeled(
-        widget.label,
-        InputDecorator(
-          decoration: const InputDecoration(
-              contentPadding: EdgeInsets.symmetric(horizontal: 12)),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              value: value,
-              isExpanded: true,
-              items: [
-                for (final o in widget.options)
-                  DropdownMenuItem(value: o, child: T(o)),
-              ],
-              onChanged: (v) => setState(() => value = v!),
-            ),
+  void didUpdateWidget(covariant Select oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.value != null && widget.options.contains(widget.value)) {
+      _value = widget.value;
+    } else if (_value == null || !widget.options.contains(_value)) {
+      _value = widget.options.isNotEmpty ? widget.options.first : null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activeValue =
+        widget.value != null && widget.options.contains(widget.value)
+            ? widget.value
+            : (widget.options.contains(_value)
+                ? _value
+                : (widget.options.isNotEmpty ? widget.options.first : null));
+    return Labeled(
+      widget.label,
+      InputDecorator(
+        decoration: const InputDecoration(
+            contentPadding: EdgeInsets.symmetric(horizontal: 12)),
+        child: DropdownButtonHideUnderline(
+          child: DropdownButton<String>(
+            value: activeValue,
+            isExpanded: true,
+            items: [
+              for (final o in widget.options)
+                DropdownMenuItem(value: o, child: T(o)),
+            ],
+            onChanged: widget.options.isEmpty
+                ? null
+                : (v) {
+                    if (v == null) return;
+                    setState(() => _value = v);
+                    widget.onChanged?.call(v);
+                  },
           ),
         ),
-      );
+      ),
+    );
+  }
 }
 
 class _NavItem {
-  const _NavItem(this.label, this.icon, this.route);
+  const _NavItem(this.label, this.icon, this.route, {this.keyId});
   final String label;
   final String icon;
   final String route;
+  final String? keyId;
 }
 
 class BottomMenu extends StatelessWidget {
   const BottomMenu._(this._items, this.current);
   const BottomMenu.student(String current) : this._(_student, current);
-  const BottomMenu.lecturer(String current) : this._(_lecturer, current);
+  BottomMenu.lecturer(String current, {int pendingLeaves = 0})
+      : this._(_lecturerItems(pendingLeaves), current);
   final List<_NavItem> _items;
   final String current;
 
@@ -462,10 +580,20 @@ class BottomMenu extends StatelessWidget {
     _NavItem('Riwayat', 'hist', 'Riwayat'),
     _NavItem('Profil', 'user', 'Profil'),
   ];
-  static const _lecturer = [
-    _NavItem('Kelas', 'cal', 'DosenKelas'),
-    _NavItem('Surat (2)', 'doc', 'ReviewSurat'),
-  ];
+  static List<_NavItem> _lecturerItems(int pendingLeaves) => [
+        const _NavItem('Kelas', 'cal', 'DosenKelas', keyId: 'Kelas'),
+        _NavItem(
+          pendingLeaves > 0 ? 'Surat ($pendingLeaves)' : 'Surat',
+          'doc',
+          'ReviewSurat',
+          keyId: 'Surat',
+        ),
+      ];
+
+  bool _isCurrent(_NavItem item) =>
+      item.label == current ||
+      item.keyId == current ||
+      (item.keyId == 'Surat' && current.startsWith('Surat'));
 
   @override
   Widget build(BuildContext context) => Container(
@@ -482,7 +610,7 @@ class BottomMenu extends StatelessWidget {
                 for (final item in _items)
                   Expanded(
                     child: InkWell(
-                      onTap: item.label == current
+                      onTap: _isCurrent(item)
                           ? null
                           : () => go(context, item.route),
                       child: Column(
@@ -493,7 +621,7 @@ class BottomMenu extends StatelessWidget {
                             height: 30,
                             alignment: Alignment.center,
                             decoration: BoxDecoration(
-                              color: item.label == current
+                              color: _isCurrent(item)
                                   ? C.mint
                                   : Colors.transparent,
                               borderRadius: BorderRadius.circular(15),
@@ -503,7 +631,7 @@ class BottomMenu extends StatelessWidget {
                           const SizedBox(height: 2),
                           T(item.label,
                               size: 12,
-                              weight: item.label == current
+                              weight: _isCurrent(item)
                                   ? bold
                                   : FontWeight.w400),
                         ],
