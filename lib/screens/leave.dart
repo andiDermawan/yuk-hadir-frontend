@@ -10,25 +10,63 @@ final Map<String, WidgetBuilder> leaveScreens = {
 };
 
 Color _leaveColor(LeaveReviewStatus status) => switch (status) {
-      LeaveReviewStatus.pending => C.yellow,
+      LeaveReviewStatus.pending => C.amberSoft,
       LeaveReviewStatus.approved => C.mint,
-      LeaveReviewStatus.rejected => C.bad,
+      LeaveReviewStatus.rejected => C.badSoft,
+    };
+
+Color _leaveDotColor(LeaveReviewStatus status) => switch (status) {
+      LeaveReviewStatus.pending => C.amber,
+      LeaveReviewStatus.approved => C.darkGreen,
+      LeaveReviewStatus.rejected => C.red,
     };
 
 class LetterItem extends StatelessWidget {
-  const LetterItem(this.name, this.info, this.status, this.color,
-      {super.key, this.onTap});
+  const LetterItem(
+    this.name,
+    this.info,
+    this.status,
+    this.color, {
+    super.key,
+    this.dotColor,
+    this.note,
+    this.onTap,
+  });
+
   final String name;
   final String info;
   final String status;
   final Color color;
+  final Color? dotColor;
+  final String? note;
   final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => AppCard([
-        InfoRow('doc', name,
-            sub: info, trailing: Pill(status, color), onTap: onTap)
-      ]);
+  Widget build(BuildContext context) => AppCard(
+        padding: 12,
+        gap: 8,
+        onTap: onTap,
+        [
+          InfoRow(
+            'doc',
+            name,
+            sub: info,
+            iconColor: dotColor ?? C.inkSoft,
+            badgeBg: color,
+            trailing: Pill(status, color, null, C.ink, dotColor),
+          ),
+          if (note != null && note!.isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: C.paper,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: C.borderSoft),
+              ),
+              child: T('Catatan dosen: $note', size: 12, color: C.muted),
+            ),
+        ],
+      );
 }
 
 class LeaveScreen extends StatefulWidget {
@@ -65,31 +103,52 @@ class _LeaveScreenState extends State<LeaveScreen> {
       builder: (context, _) {
         final leaves = app.studentLeave.leaves;
         return Screen(
-            title: 'Izin / Sakit',
-            nav: const BottomMenu.student('Izin'),
-            children: [
-              Btn('Ajukan surat', () => go(context, 'AjukanIzin'),
-                  icon: 'doc'),
-              const T('Pengajuanmu', size: 16, weight: bold),
-              if (app.studentLeave.isLoading && leaves.isEmpty)
-                const AppCard([
-                  InfoRow('clock', 'Memuat pengajuan surat...')
-                ])
-              else if (leaves.isEmpty)
-                const AppCard([
-                  InfoRow('doc', 'Belum ada pengajuan surat',
-                      sub: 'Ketuk tombol di atas untuk mengajukan izin atau sakit')
-                ])
-              else
-                for (final lv in leaves)
-                  LetterItem(
-                    lv.courseName,
-                    '${lv.leaveType.displayName} · ${AppFmt.shortDate(lv.createdAt)}'
-                    '${lv.reviewNote != null && lv.reviewNote!.isNotEmpty ? " · ${lv.reviewNote}" : ""}',
-                    lv.status.displayName,
-                    _leaveColor(lv.status),
-                  ),
-            ]);
+          title: 'Izin / Sakit',
+          nav: const BottomMenu.student('Izin'),
+          onRefresh: () => app.studentLeave.load(),
+          children: [
+            Btn(
+              'Ajukan surat',
+              () => go(context, 'AjukanIzin'),
+              icon: 'doc',
+            ),
+            SectionHeader(
+              'Pengajuanmu',
+              trailing: leaves.isNotEmpty
+                  ? Pill('${leaves.length} surat', C.mintSoft, null, C.darkGreen)
+                  : null,
+            ),
+            if (app.studentLeave.isLoading && leaves.isEmpty)
+              const AppCard([
+                InfoRow(
+                  'clock',
+                  'Memuat pengajuan surat...',
+                  iconColor: C.muted,
+                  badgeBg: C.mintSoft,
+                ),
+              ])
+            else if (leaves.isEmpty)
+              const AppCard([
+                InfoRow(
+                  'doc',
+                  'Belum ada pengajuan surat',
+                  sub: 'Ketuk tombol di atas untuk mengajukan izin atau sakit',
+                  iconColor: C.muted,
+                  badgeBg: C.paper,
+                ),
+              ])
+            else
+              for (final lv in leaves)
+                LetterItem(
+                  lv.courseName,
+                  '${lv.leaveType.displayName} · ${AppFmt.shortDate(lv.createdAt)}',
+                  lv.status.displayName,
+                  _leaveColor(lv.status),
+                  dotColor: _leaveDotColor(lv.status),
+                  note: lv.reviewNote,
+                ),
+          ],
+        );
       },
     );
   }
@@ -176,42 +235,99 @@ class _LeaveFormScreenState extends State<LeaveFormScreen> {
               },
             )
           else
-            const AppCard([
-              InfoRow('cal', 'Belum ada sesi kuliah tersedia',
-                  sub: 'Menunggu dosen membuka sesi kuliah')
-            ]),
-          Select(
-            'Jenis',
-            const ['Sakit', 'Izin'],
-            value: vm.leaveType.displayName,
-            onChanged: (v) => vm.setLeaveType(
-              v == 'Izin' ? LeaveType.izin : LeaveType.sakit,
+            const NoticeBanner(
+              'Belum ada sesi kuliah tersedia. Menunggu dosen membuka sesi kuliah.',
+              icon: 'cal',
+            ),
+          Labeled(
+            'Jenis pengajuan',
+            Row(
+              children: spaced([
+                for (final type in const [LeaveType.sakit, LeaveType.izin])
+                  Expanded(
+                    child: Material(
+                      color: vm.leaveType == type ? C.amber : C.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(
+                          color: vm.leaveType == type ? C.amber : C.line,
+                          width: 1.5,
+                        ),
+                      ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => vm.setLeaveType(type),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 12),
+                          child: Center(
+                            child: T(
+                              type.displayName,
+                              size: 14,
+                              weight: vm.leaveType == type ? bold : semi,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ], 10),
             ),
           ),
-          Field('Alasan', 'Tulis alasanmu (min. 5 karakter)',
-              controller: _reason, lines: 3),
-          AppCard(color: C.mint, border: C.mint, [
-            InfoRow('doc', 'Lampirkan file',
+          Field(
+            'Alasan',
+            'Tulis alasanmu (min. 5 karakter)',
+            controller: _reason,
+            lines: 3,
+          ),
+          AppCard(
+            color: C.mintSoft,
+            border: C.mint,
+            divided: true,
+            gap: 8,
+            [
+              InfoRow(
+                'doc',
+                'Lampirkan file',
                 sub: attachment != null
                     ? '${attachment.fileName} (${AppFmt.fileSize(attachment.bytes.length)})'
                     : 'PDF, JPG, atau PNG · maks. 5 MB',
-                trailing: attachment != null ? checkMark : null,
-                onTap: () => vm.pickDocumentFile()),
-            InfoRow('cam', 'Foto surat',
-                sub: 'Ambil dengan kamera',
-                onTap: () => vm.pickPhotoFromCamera()),
-            if (app.auth.isMockMode)
-              InfoRow('doc', 'Gunakan contoh surat (uji coba)',
+                iconColor: C.darkGreen,
+                badgeBg: C.white,
+                trailing: attachment != null
+                    ? checkMark
+                    : const Pill('Pilih', C.white),
+                onTap: () => vm.pickDocumentFile(),
+              ),
+              InfoRow(
+                'cam',
+                'Foto surat',
+                sub: 'Ambil langsung dengan kamera',
+                iconColor: C.darkGreen,
+                badgeBg: C.white,
+                trailing: chevron,
+                onTap: () => vm.pickPhotoFromCamera(),
+              ),
+              if (app.auth.isMockMode)
+                InfoRow(
+                  'doc',
+                  'Gunakan contoh surat (uji coba)',
                   sub: 'Pasang surat_keterangan_dokter.pdf otomatis',
+                  iconColor: C.ink,
+                  badgeBg: C.amberSoft,
+                  trailing: const Pill('Demo', C.yellow),
                   onTap: () {
                     vm.attachSamplePdfForDemo();
                     toast(context, 'Contoh surat terpasang.');
-                  }),
-          ]),
+                  },
+                ),
+            ],
+          ),
           gapFill,
           Btn(
             vm.isSubmitting ? 'Mengirim...' : 'Kirim pengajuan',
             vm.isSubmitting ? null : _submit,
+            isLoading: vm.isSubmitting,
+            icon: 'check',
           ),
         ]);
       },

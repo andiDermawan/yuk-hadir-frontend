@@ -17,7 +17,7 @@ final Map<String, WidgetBuilder> attendanceScreens = {
   'GagalWajah': (_) => const MismatchScreen(),
 };
 
-/// Gambar area kampus sesuai status geofence saat ini.
+/// Visualisasi area geofence kampus sesuai status lokasi saat ini.
 class CampusMap extends StatelessWidget {
   const CampusMap({super.key, this.inside = true, this.label = 'Area kampus'});
   final bool inside;
@@ -27,8 +27,15 @@ class CampusMap extends StatelessWidget {
   Widget build(BuildContext context) => ClipRRect(
         borderRadius: BorderRadius.circular(18),
         child: Container(
-          height: 220,
-          color: C.mint,
+          height: 204,
+          decoration: BoxDecoration(
+            color: C.mintSoft,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(
+              color: inside ? C.mint : C.bad,
+              width: 1.5,
+            ),
+          ),
           child: _MapContent(inside, label),
         ),
       );
@@ -41,41 +48,112 @@ class _MapContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Stack(children: [
-        const Positioned.fill(child: CustomPaint(painter: _RadiusPainter())),
-        // Posisi pin: tengah bila di dalam, kanan bila di luar area.
+        Positioned.fill(child: CustomPaint(painter: _RadiusPainter(inside))),
+        const Positioned.fill(
+          child: Center(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: C.darkGreen,
+                shape: BoxShape.circle,
+              ),
+              child: SizedBox(width: 10, height: 10),
+            ),
+          ),
+        ),
         Positioned.fill(
           child: Align(
-            alignment: Alignment(inside ? 0.1 : 0.82, 0),
-            child: Ic('pin', size: 40, color: inside ? C.darkGreen : C.red),
+            alignment: Alignment(inside ? 0.16 : 0.84, -0.05),
+            child: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: C.white,
+                shape: BoxShape.circle,
+                boxShadow: const [
+                  BoxShadow(
+                    color: C.shadow,
+                    blurRadius: 8,
+                    offset: Offset(0, 2),
+                  ),
+                ],
+                border: Border.all(
+                  color: inside ? C.green : C.red,
+                  width: 2,
+                ),
+              ),
+              child: Ic(
+                'pin',
+                size: 24,
+                color: inside ? C.darkGreen : C.red,
+              ),
+            ),
           ),
         ),
         Positioned(
-            left: 12,
-            bottom: 10,
-            child: T(label, size: 12, weight: semi)),
+          top: 12,
+          right: 12,
+          child: Pill(
+            inside ? 'Dalam radius' : 'Di luar radius',
+            inside ? C.white : C.badSoft,
+            null,
+            inside ? C.darkGreen : C.red,
+            inside ? C.green : C.red,
+          ),
+        ),
+        Positioned(
+          left: 12,
+          bottom: 12,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: C.white.withAlpha(235),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: C.line),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Ic('pin', size: 13, color: C.darkGreen),
+                const SizedBox(width: 5),
+                T(label, size: 12, weight: semi),
+              ],
+            ),
+          ),
+        ),
       ]);
 }
 
 class _RadiusPainter extends CustomPainter {
-  const _RadiusPainter();
+  const _RadiusPainter(this.inside);
+  final bool inside;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect =
-        Rect.fromLTWH(size.width * 0.22, 20, 180, 180).deflate(1.5);
-    final paint = Paint()
-      ..color = C.darkGreen
+    final center = Offset(size.width / 2, size.height / 2);
+    final fillPaint = Paint()
+      ..color = (inside ? C.mint : C.bad).withAlpha(110)
+      ..style = PaintingStyle.fill;
+    canvas.drawCircle(center, 74, fillPaint);
+
+    final innerPaint = Paint()
+      ..color = C.white.withAlpha(130)
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 3;
-    const dashes = 40;
+      ..strokeWidth = 1.5;
+    canvas.drawCircle(center, 42, innerPaint);
+
+    final rect = Rect.fromCircle(center: center, radius: 74);
+    final paint = Paint()
+      ..color = inside ? C.darkGreen : C.orange
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 2.5;
+    const dashes = 36;
     const sweep = 6.283185 / dashes;
     for (var i = 0; i < dashes; i++) {
-      canvas.drawArc(rect, i * sweep, sweep * 0.6, false, paint);
+      canvas.drawArc(rect, i * sweep, sweep * 0.58, false, paint);
     }
   }
 
   @override
-  bool shouldRepaint(_RadiusPainter old) => false;
+  bool shouldRepaint(_RadiusPainter old) => old.inside != inside;
 }
 
 class AttendanceScreen extends StatefulWidget {
@@ -161,77 +239,134 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
         final String locTitle;
         final String locSub;
         final Widget locTrailing;
+        final Color locBadgeBg;
+        final Color locIconColor;
         if (app.locationChecking) {
           locTitle = 'Memeriksa lokasi...';
           locSub = 'Mengukur jarak ke ${schedule?.location.name ?? "kampus"}';
-          locTrailing = const Pill('Cek', C.yellow);
+          locTrailing = const Pill('Cek', C.amberSoft);
+          locBadgeBg = C.amberSoft;
+          locIconColor = C.ink;
         } else if (eval != null) {
           locTitle =
               eval.isValid ? 'Di dalam radius kampus' : 'Lokasi tidak valid';
           locSub = eval.isValid
               ? '${eval.distanceMeters.toStringAsFixed(0)} m dari titik pusat (akurasi ${eval.accuracyMeters.toStringAsFixed(0)} m)'
               : eval.message;
-          locTrailing = eval.isValid ? checkMark : const Pill('Gagal', C.bad);
+          locTrailing = eval.isValid
+              ? checkMark
+              : const Pill('Gagal', C.badSoft, null, C.red, C.red);
+          locBadgeBg = eval.isValid ? C.mintSoft : C.badSoft;
+          locIconColor = eval.isValid ? C.darkGreen : C.red;
         } else {
           locTitle = 'Cek radius kampus';
           locSub = schedule != null
               ? 'Radius ${schedule.location.radiusMeters.toStringAsFixed(0)} m · ${schedule.location.name}'
               : 'Menunggu data lokasi';
-          locTrailing = const Pill('Menunggu', C.yellow);
+          locTrailing = const Pill('Menunggu', C.amberSoft);
+          locBadgeBg = C.amberSoft;
+          locIconColor = C.ink;
         }
 
         final deviceSecure = security?.isSecureForAttendance ?? true;
 
         return Screen(title: 'Presensi', back: 'DetailKuliah', children: [
-          T(schedule?.courseName ?? 'Presensi Kuliah', size: 18, weight: bold),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (schedule != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Pill(
+                    '${schedule.classGroup} · ${schedule.scheduleTimeLabel}',
+                    C.mintSoft,
+                    null,
+                    C.darkGreen,
+                  ),
+                ),
+              T(
+                schedule?.courseName ?? 'Presensi Kuliah',
+                size: 19,
+                weight: bold,
+              ),
+            ],
+          ),
           CampusMap(
             inside: inside,
             label: schedule?.location.name ?? 'Area kampus',
           ),
-          AppCard([
-            InfoRow(
-              'clock',
-              isOpen ? 'Sesi dibuka dosen' : 'Sesi belum dibuka',
-              sub: sessionSub,
-              trailing: isOpen ? checkMark : const Pill('Tutup', C.bad),
-            ),
-            InfoRow(
-              'pin',
-              locTitle,
-              sub: locSub,
-              trailing: locTrailing,
-            ),
-            InfoRow(
-              'shield',
-              deviceSecure ? 'Perangkat aman' : 'Perangkat terdeteksi tidak aman',
-              sub: deviceSecure
-                  ? 'Tanpa root atau Fake GPS'
-                  : 'Root/jailbreak atau Fake GPS aktif',
-              trailing: deviceSecure ? checkMark : const Pill('Blokir', C.bad),
-            ),
-            const InfoRow(
-              'face',
-              'Verifikasi wajah',
-              sub: 'Token challenge berlaku 60 detik',
-              trailing: Pill('Menunggu', C.yellow),
-            ),
-          ], gap: 8),
+          const SectionHeader('Pemeriksaan syarat presensi'),
+          AppCard(
+            divided: true,
+            padding: 12,
+            gap: 8,
+            [
+              InfoRow(
+                'clock',
+                isOpen ? 'Sesi dibuka dosen' : 'Sesi belum dibuka',
+                sub: sessionSub,
+                iconColor: isOpen ? C.darkGreen : C.red,
+                badgeBg: isOpen ? C.mintSoft : C.badSoft,
+                trailing: isOpen
+                    ? checkMark
+                    : const Pill('Tutup', C.badSoft, null, C.red),
+              ),
+              InfoRow(
+                'pin',
+                locTitle,
+                sub: locSub,
+                iconColor: locIconColor,
+                badgeBg: locBadgeBg,
+                trailing: locTrailing,
+              ),
+              InfoRow(
+                'shield',
+                deviceSecure
+                    ? 'Perangkat aman'
+                    : 'Perangkat terdeteksi tidak aman',
+                sub: deviceSecure
+                    ? 'Tanpa root atau Fake GPS'
+                    : 'Root/jailbreak atau Fake GPS aktif',
+                iconColor: deviceSecure ? C.darkGreen : C.red,
+                badgeBg: deviceSecure ? C.mintSoft : C.badSoft,
+                trailing: deviceSecure
+                    ? checkMark
+                    : const Pill('Blokir', C.badSoft, null, C.red),
+              ),
+              const InfoRow(
+                'face',
+                'Verifikasi wajah',
+                sub: 'Token challenge berlaku 60 detik',
+                iconColor: C.darkGreen,
+                badgeBg: C.amberSoft,
+                trailing: Pill('Siap', C.amberSoft),
+              ),
+            ],
+          ),
           if (app.auth.isMockMode && app.auth.isAuthenticated)
-            Select(
-              'Simulasi lokasi (uji coba)',
-              SimulationLocationMode.values.map((e) => e.label).toList(),
-              value: app.locator.locationService.simulationMode.label,
-              onChanged: (label) {
-                final mode = SimulationLocationMode.values
-                    .firstWhere((e) => e.label == label);
-                app.locator.locationService.setSimulationMode(mode);
-                _recheck(schedule);
-              },
+            AppCard(
+              color: C.paper,
+              border: C.line,
+              padding: 12,
+              [
+                Select(
+                  'Simulasi lokasi (uji coba)',
+                  SimulationLocationMode.values.map((e) => e.label).toList(),
+                  value: app.locator.locationService.simulationMode.label,
+                  onChanged: (label) {
+                    final mode = SimulationLocationMode.values
+                        .firstWhere((e) => e.label == label);
+                    app.locator.locationService.setSimulationMode(mode);
+                    _recheck(schedule);
+                  },
+                ),
+              ],
             ),
           gapFill,
           Btn(
             app.locationChecking ? 'Memeriksa lokasi...' : 'Verifikasi wajah',
             app.locationChecking ? null : () => _proceed(context, schedule),
+            isLoading: app.locationChecking,
             icon: 'cam',
           ),
           TextLink(
@@ -391,6 +526,7 @@ class _VerifyScreenState extends State<VerifyScreen> {
                 'Simulasi: wajah tidak cocok',
                 () => vm.simulateBiometricAttendanceForDemo(matchUser: false),
                 border: C.orange,
+                textColor: C.red,
               ),
             ] else ...[
               TextLink(
@@ -402,6 +538,7 @@ class _VerifyScreenState extends State<VerifyScreen> {
                 'Uji coba: simulasi wajah tidak cocok',
                 () => vm.simulateBiometricAttendanceForDemo(matchUser: false),
                 height: 36,
+                color: C.red,
               ),
             ],
           ],
@@ -426,30 +563,78 @@ class AttendanceSummaryCard extends StatelessWidget {
         : 'Terverifikasi';
 
     if (rec == null) {
-      return const AppCard([
-        InfoRow('cal', 'Pemrograman Mobile', sub: 'Menunggu data presensi'),
-        InfoRow('clock', '-', sub: '-'),
-        InfoRow('pin', 'Area kampus', sub: '-'),
-        InfoRow('face', 'Wajah cocok', sub: 'Terverifikasi'),
-      ], gap: 8);
+      return const AppCard(
+        divided: true,
+        gap: 8,
+        [
+          InfoRow(
+            'cal',
+            'Pemrograman Mobile',
+            sub: 'Menunggu data presensi',
+            iconColor: C.darkGreen,
+            badgeBg: C.mintSoft,
+          ),
+          InfoRow(
+            'clock',
+            '-',
+            sub: '-',
+            iconColor: C.darkGreen,
+            badgeBg: C.mintSoft,
+          ),
+          InfoRow(
+            'pin',
+            'Area kampus',
+            sub: '-',
+            iconColor: C.darkGreen,
+            badgeBg: C.mintSoft,
+          ),
+          InfoRow(
+            'face',
+            'Wajah cocok',
+            sub: 'Terverifikasi',
+            iconColor: C.darkGreen,
+            badgeBg: C.mintSoft,
+          ),
+        ],
+      );
     }
 
-    return AppCard([
-      InfoRow('cal', rec.courseName, sub: AppFmt.fullDate(rec.recordedAt)),
-      InfoRow(
-        'clock',
-        'Tercatat ${AppFmt.timeDot(rec.recordedAt)}',
-        sub: rec.status.displayName,
-      ),
-      InfoRow(
-        'pin',
-        rec.locationName,
-        sub: rec.distanceMeters != null
-            ? '${rec.distanceMeters!.toStringAsFixed(0)} m dari titik pusat'
-            : rec.meetingLabel,
-      ),
-      InfoRow('face', rec.method.displayName, sub: scoreLabel),
-    ], gap: 8);
+    return AppCard(
+      divided: true,
+      gap: 8,
+      [
+        InfoRow(
+          'cal',
+          rec.courseName,
+          sub: AppFmt.fullDate(rec.recordedAt),
+          iconColor: C.darkGreen,
+          badgeBg: C.mintSoft,
+        ),
+        InfoRow(
+          'clock',
+          'Tercatat ${AppFmt.timeDot(rec.recordedAt)}',
+          sub: rec.status.displayName,
+          iconColor: C.darkGreen,
+          badgeBg: C.mintSoft,
+        ),
+        InfoRow(
+          'pin',
+          rec.locationName,
+          sub: rec.distanceMeters != null
+              ? '${rec.distanceMeters!.toStringAsFixed(0)} m dari titik pusat'
+              : rec.meetingLabel,
+          iconColor: C.darkGreen,
+          badgeBg: C.mintSoft,
+        ),
+        InfoRow(
+          'face',
+          rec.method.displayName,
+          sub: scoreLabel,
+          iconColor: C.darkGreen,
+          badgeBg: C.mintSoft,
+        ),
+      ],
+    );
   }
 }
 
@@ -461,7 +646,13 @@ class SuccessScreen extends StatelessWidget {
     final app = AppScope.of(context);
     return Screen(children: [
       gapFill,
-      const Circle('check', C.green, size: 120),
+      const Circle(
+        'check',
+        C.green,
+        size: 112,
+        iconColor: C.white,
+        haloColor: C.mint,
+      ),
       center('Presensi berhasil!', size: 24, color: C.ink, weight: bold),
       center('Kehadiranmu sudah terkirim ke server.'),
       AttendanceSummaryCard(
@@ -469,8 +660,8 @@ class SuccessScreen extends StatelessWidget {
         similarityScore: app.lastSimilarityScore,
       ),
       gapFill,
-      Btn('Kembali ke Beranda', () => go(context, 'Beranda')),
-      Btn.outline('Lihat riwayat', () => go(context, 'Riwayat')),
+      Btn('Kembali ke Beranda', () => go(context, 'Beranda'), icon: 'home'),
+      Btn.outline('Lihat riwayat', () => go(context, 'Riwayat'), icon: 'hist'),
     ]);
   }
 }
@@ -509,10 +700,11 @@ class OutsideScreen extends StatelessWidget {
       ),
       center(title, size: 20, color: C.red, weight: bold),
       center(detail),
-      const AppCard(color: C.yellow, border: C.yellow, [
-        T('Pastikan GPS aktif dan akurat, matikan Fake GPS, lalu dekati gedung kuliah.',
-            size: 13),
-      ]),
+      const NoticeBanner(
+        'Pastikan GPS aktif dan akurat, matikan Fake GPS, lalu dekati gedung kuliah.',
+        icon: 'pin',
+        iconColor: C.red,
+      ),
       gapFill,
       Btn('Cek lokasi lagi', () => go(context, 'Presensi'), icon: 'pin'),
       Btn.outline('Kembali ke Beranda', () => go(context, 'Beranda')),
@@ -535,17 +727,22 @@ class MismatchScreen extends StatelessWidget {
 
     return Screen(title: 'Verifikasi wajah', back: 'Presensi', children: [
       gapFill,
-      const Circle('x', C.yellow, size: 120, iconColor: C.red),
+      const Circle(
+        'x',
+        C.badSoft,
+        size: 112,
+        iconColor: C.red,
+        haloColor: C.amberSoft,
+      ),
       center('Wajah belum cocok', size: 22, color: C.red, weight: bold),
       center('$msg$scoreLine'),
-      AppCard(color: C.yellow, border: C.yellow, [
-        T(
-          app.remainingFaceAttempts > 0
-              ? 'Sisa ${app.remainingFaceAttempts} percobaan sebelum verifikasi ulang.'
-              : 'Pastikan pencahayaan cukup dan lakukan gerakan liveness dengan jelas.',
-          size: 13,
-        ),
-      ]),
+      NoticeBanner(
+        app.remainingFaceAttempts > 0
+            ? 'Sisa ${app.remainingFaceAttempts} percobaan sebelum verifikasi ulang.'
+            : 'Pastikan pencahayaan cukup dan lakukan gerakan liveness dengan jelas.',
+        icon: 'face',
+        iconColor: C.red,
+      ),
       gapFill,
       Btn('Coba lagi', () => go(context, 'VerifikasiWajah'), icon: 'cam'),
       Btn.outline('Kembali ke Beranda', () => go(context, 'Beranda')),

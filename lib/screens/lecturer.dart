@@ -20,8 +20,17 @@ Color _rosterColor(AttendanceStatus status) => switch (status) {
       AttendanceStatus.terlambat ||
       AttendanceStatus.sakit ||
       AttendanceStatus.izin =>
-        C.yellow,
-      AttendanceStatus.alpa || AttendanceStatus.belumAbsen => C.bad,
+        C.amberSoft,
+      AttendanceStatus.alpa || AttendanceStatus.belumAbsen => C.badSoft,
+    };
+
+Color _rosterDotColor(AttendanceStatus status) => switch (status) {
+      AttendanceStatus.hadir => C.darkGreen,
+      AttendanceStatus.terlambat ||
+      AttendanceStatus.sakit ||
+      AttendanceStatus.izin =>
+        C.amber,
+      AttendanceStatus.alpa || AttendanceStatus.belumAbsen => C.red,
     };
 
 class ClassesScreen extends StatefulWidget {
@@ -53,33 +62,70 @@ class _ClassesScreenState extends State<ClassesScreen> {
   Widget _course(BuildContext context, TodayClassSchedule cls) {
     final app = AppScope.of(context);
     final Widget action;
+    final Pill statusPill;
     if (cls.sessionStatus == SessionStatus.open) {
+      statusPill = const Pill('Berlangsung', C.yellow, null, C.ink, C.orange);
       action = Btn('Pantau sesi', () {
         app.selectedClass = cls;
         go(context, 'Monitoring');
       }, icon: 'user');
     } else if (cls.sessionStatus == SessionStatus.closed) {
-      action = Row(children: [
-        const Pill('Ditutup', C.bad),
-        const Spacer(),
-        TextLink('Lihat rekap', () {
-          app.selectedClass = cls;
-          go(context, 'Monitoring');
-        }, height: 36),
-      ]);
+      statusPill = const Pill('Ditutup', C.badSoft, null, C.red, C.red);
+      action = Btn.outline('Lihat rekap', () {
+        app.selectedClass = cls;
+        go(context, 'Monitoring');
+      }, icon: 'hist');
     } else {
+      statusPill = const Pill('Belum dibuka', C.mintSoft, null, C.muted);
       action = Btn('Buka sesi presensi', () {
         app.selectedClass = cls;
         go(context, 'BukaSesi');
       }, icon: 'clock');
     }
 
-    return AppCard([
-      T(cls.courseName, size: 16, weight: bold),
-      T('${cls.scheduleTimeLabel} · ${cls.location.name} · ${cls.classGroup}',
-          size: 12, color: C.muted),
-      action,
-    ], gap: 8);
+    return AppCard(
+      color: cls.sessionStatus == SessionStatus.open ? C.mintSoft : C.white,
+      border: cls.sessionStatus == SessionStatus.open
+          ? C.green.withAlpha(140)
+          : C.line,
+      padding: 15,
+      gap: 10,
+      [
+        Row(
+          children: [
+            statusPill,
+            const Spacer(),
+            T(
+              '${cls.classGroup} · ${cls.enrolledStudentCount} mhs',
+              size: 12,
+              weight: semi,
+              color: C.muted,
+            ),
+          ],
+        ),
+        T(cls.courseName, size: 17, weight: bold),
+        Row(
+          children: [
+            const Ic('clock', size: 15, color: C.muted),
+            const SizedBox(width: 6),
+            T(cls.scheduleTimeLabel, size: 12.5, color: C.inkSoft),
+            const SizedBox(width: 12),
+            const Ic('pin', size: 15, color: C.muted),
+            const SizedBox(width: 6),
+            Expanded(
+              child: T(
+                cls.location.name,
+                size: 12.5,
+                color: C.inkSoft,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        action,
+      ],
+    );
   }
 
   @override
@@ -91,27 +137,91 @@ class _ClassesScreenState extends State<ClassesScreen> {
         final user = app.auth.currentUser;
         final classes = app.lecturerDashboard.classes;
         final pendingCount = app.lecturerLeave.pendingCount;
+        final name = user?.fullName ?? 'Dosen';
 
         return Screen(
-            title: 'Kelas hari ini',
-            nav: BottomMenu.lecturer('Kelas', pendingLeaves: pendingCount),
-            children: [
-              T('Halo, ${user?.fullName ?? 'Dosen'}',
-                  size: 18, weight: bold),
-              if (app.lecturerDashboard.isLoading && classes.isEmpty)
-                const AppCard([InfoRow('clock', 'Memuat kelas hari ini...')])
-              else if (classes.isEmpty)
-                const AppCard([
-                  InfoRow('cal', 'Belum ada jadwal mengajar hari ini')
-                ])
-              else
-                for (final cls in classes) _course(context, cls),
-              gapFill,
-              Btn.outline('Keluar', () async {
+          title: 'Kelas hari ini',
+          nav: BottomMenu.lecturer('Kelas', pendingLeaves: pendingCount),
+          onRefresh: () => app.loadLecturerData(),
+          children: [
+            Row(
+              children: [
+                AvatarBadge(
+                  name,
+                  size: 46,
+                  color: C.yellow,
+                  textColor: C.ink,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      T(
+                        'Halo, $name',
+                        size: 17.5,
+                        weight: bold,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      T(
+                        AppFmt.fullDate(app.lecturerDashboard.serverNow),
+                        size: 12,
+                        color: C.muted,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (pendingCount > 0)
+              NoticeBanner(
+                '$pendingCount surat izin/sakit menunggu persetujuanmu.',
+                icon: 'doc',
+                iconColor: C.red,
+                trailing: const Pill('Tinjau', C.amber),
+                onTap: () => go(context, 'ReviewSurat'),
+              ),
+            SectionHeader(
+              'Daftar kelas',
+              trailing: classes.isNotEmpty
+                  ? Pill('${classes.length} kelas', C.mintSoft, null,
+                      C.darkGreen)
+                  : null,
+            ),
+            if (app.lecturerDashboard.isLoading && classes.isEmpty)
+              const AppCard([
+                InfoRow(
+                  'clock',
+                  'Memuat kelas hari ini...',
+                  iconColor: C.muted,
+                  badgeBg: C.mintSoft,
+                ),
+              ])
+            else if (classes.isEmpty)
+              const AppCard([
+                InfoRow(
+                  'cal',
+                  'Belum ada jadwal mengajar hari ini',
+                  iconColor: C.muted,
+                  badgeBg: C.paper,
+                ),
+              ])
+            else
+              for (final cls in classes) _course(context, cls),
+            gapFill,
+            Btn.outline(
+              'Keluar',
+              () async {
                 await app.logout();
                 if (context.mounted) go(context, 'Login');
-              }, border: C.orange),
-            ]);
+              },
+              border: C.orange,
+              textColor: C.red,
+              icon: 'logout',
+            ),
+          ],
+        );
       },
     );
   }
@@ -130,11 +240,59 @@ class _OpenSessionScreenState extends State<OpenSessionScreen> {
   String? _selectedLocationId;
 
   @override
+  void initState() {
+    super.initState();
+    _tolerance.addListener(_onChanged);
+    _duration.addListener(_onChanged);
+  }
+
+  void _onChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
   void dispose() {
+    _tolerance.removeListener(_onChanged);
+    _duration.removeListener(_onChanged);
     _duration.dispose();
     _tolerance.dispose();
     super.dispose();
   }
+
+  Widget _presetChips(List<int> presets, TextEditingController controller) =>
+      Row(
+        children: spaced([
+          for (final mins in presets)
+            Expanded(
+              child: Material(
+                color: controller.text.trim() == '$mins' ? C.mint : C.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  side: BorderSide(
+                    color:
+                        controller.text.trim() == '$mins' ? C.green : C.line,
+                  ),
+                ),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(10),
+                  onTap: () => controller.text = '$mins',
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: T(
+                      '$mins mnt',
+                      size: 12,
+                      weight: semi,
+                      color: controller.text.trim() == '$mins'
+                          ? C.darkGreen
+                          : C.muted,
+                      align: TextAlign.center,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ], 8),
+      );
 
   Future<void> _open() async {
     final app = AppScope.of(context);
@@ -171,8 +329,10 @@ class _OpenSessionScreenState extends State<OpenSessionScreen> {
       }
       go(context, 'Monitoring');
     } else {
-      toast(context,
-          app.lecturerDashboard.errorMessage ?? 'Gagal membuka sesi.');
+      toast(
+        context,
+        app.lecturerDashboard.errorMessage ?? 'Gagal membuka sesi.',
+      );
     }
   }
 
@@ -202,34 +362,71 @@ class _OpenSessionScreenState extends State<OpenSessionScreen> {
       builder: (context, _) {
         final busy = app.lecturerDashboard.isActionBusy;
         return Screen(title: 'Buka sesi', back: 'DosenKelas', children: [
-          h1(cls?.courseName ?? 'Buka Sesi Presensi', 20),
-          if (locNames.isNotEmpty)
-            Select(
-              'Gedung / lokasi',
-              locNames,
-              value: activeLocName,
-              onChanged: (name) {
-                for (final l in locations) {
-                  if (l.name == name) {
-                    setState(() => _selectedLocationId = l.id);
-                    break;
-                  }
-                }
-              },
-            ),
-          Field('Durasi sesi (menit)', '45',
-              controller: _duration, keyboard: TextInputType.number),
-          Field('Batas tepat waktu (menit)', '15',
-              controller: _tolerance, keyboard: TextInputType.number),
-          AppCard(color: C.mint, border: C.mint, [
-            T(
-              '${_tolerance.text.isEmpty ? "15" : _tolerance.text} menit pertama tercatat Hadir, sisanya Terlambat.',
-              size: 13,
-            ),
-          ]),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (cls != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 6),
+                  child: Pill(
+                    '${cls.classGroup} · ${cls.scheduleTimeLabel}',
+                    C.mintSoft,
+                    null,
+                    C.darkGreen,
+                  ),
+                ),
+              h1(cls?.courseName ?? 'Buka Sesi Presensi', 20),
+            ],
+          ),
+          AppCard(
+            gap: 12,
+            [
+              if (locNames.isNotEmpty)
+                Select(
+                  'Gedung / lokasi',
+                  locNames,
+                  value: activeLocName,
+                  onChanged: (name) {
+                    for (final l in locations) {
+                      if (l.name == name) {
+                        setState(() => _selectedLocationId = l.id);
+                        break;
+                      }
+                    }
+                  },
+                ),
+              Field(
+                'Durasi sesi (menit)',
+                '45',
+                controller: _duration,
+                keyboard: TextInputType.number,
+                prefixIcon: 'clock',
+              ),
+              _presetChips(const [30, 45, 60, 90], _duration),
+              Field(
+                'Batas tepat waktu (menit)',
+                '15',
+                controller: _tolerance,
+                keyboard: TextInputType.number,
+                prefixIcon: 'check',
+              ),
+              _presetChips(const [10, 15, 20, 30], _tolerance),
+            ],
+          ),
+          NoticeBanner(
+            '${_tolerance.text.isEmpty ? "15" : _tolerance.text} menit pertama tercatat Hadir, sisanya Terlambat sampai sesi ditutup (${_duration.text.isEmpty ? "45" : _duration.text} menit).',
+            icon: 'info',
+            color: C.mintSoft,
+            border: C.mint,
+            iconColor: C.darkGreen,
+          ),
           gapFill,
-          Btn(busy ? 'Membuka...' : 'Buka sesi', busy ? null : _open,
-              icon: 'check'),
+          Btn(
+            busy ? 'Membuka...' : 'Buka sesi',
+            busy ? null : _open,
+            isLoading: busy,
+            icon: 'check',
+          ),
         ]);
       },
     );
@@ -245,6 +442,7 @@ class MonitorScreen extends StatefulWidget {
 
 class _MonitorScreenState extends State<MonitorScreen> {
   String? _loadedSessionId;
+  String _filter = 'Semua';
 
   TodayClassSchedule? _resolveClass(AppState app) {
     final selected = app.selectedClass;
@@ -295,14 +493,44 @@ class _MonitorScreenState extends State<MonitorScreen> {
       parts.add('Belum ada data');
     }
 
-    return AppCard([
-      InfoRow(
-        'user',
-        item.fullName,
-        sub: '${item.nim} · ${parts.join(' · ')}',
-        trailing: Pill(item.status.displayName, _rosterColor(item.status)),
-      )
-    ], padding: 8);
+    return AppCard(
+      padding: 12,
+      [
+        Row(
+          children: [
+            AvatarBadge(
+              item.fullName,
+              size: 40,
+              color: _rosterColor(item.status),
+              textColor: C.ink,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  T(item.fullName, size: 14, weight: semi),
+                  const SizedBox(height: 2),
+                  T(
+                    '${item.nim} · ${parts.join(' · ')}',
+                    size: 12,
+                    color: C.muted,
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Pill(
+              item.status.displayName,
+              _rosterColor(item.status),
+              null,
+              C.ink,
+              _rosterDotColor(item.status),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   @override
@@ -319,8 +547,31 @@ class _MonitorScreenState extends State<MonitorScreen> {
                 r.status == AttendanceStatus.hadir ||
                 r.status == AttendanceStatus.terlambat)
             .length;
+        final izinCount = roster
+            .where((r) =>
+                r.status == AttendanceStatus.izin ||
+                r.status == AttendanceStatus.sakit)
+            .length;
+        final belumCount = roster
+            .where((r) =>
+                r.status == AttendanceStatus.belumAbsen ||
+                r.status == AttendanceStatus.alpa)
+            .length;
         final totalCount =
             roster.isNotEmpty ? roster.length : (cls?.enrolledStudentCount ?? 0);
+        final progress = totalCount > 0 ? hadirCount / totalCount : 0.0;
+
+        final filteredRoster = roster.where((item) {
+          if (_filter == 'Hadir') {
+            return item.status == AttendanceStatus.hadir ||
+                item.status == AttendanceStatus.terlambat;
+          }
+          if (_filter == 'Belum') {
+            return item.status == AttendanceStatus.belumAbsen ||
+                item.status == AttendanceStatus.alpa;
+          }
+          return true;
+        }).toList();
 
         final String sessionInfo;
         if (session == null) {
@@ -334,61 +585,155 @@ class _MonitorScreenState extends State<MonitorScreen> {
           sessionInfo =
               'Sesi dibuka · sisa $minsLeft menit · $hadirCount dari $totalCount hadir';
         } else {
-          sessionInfo =
-              'Sesi ditutup · $hadirCount dari $totalCount hadir';
+          sessionInfo = 'Sesi ditutup · $hadirCount dari $totalCount hadir';
         }
 
         return Screen(
-            title: 'Monitoring sesi',
-            back: 'DosenKelas',
-            gap: 10,
-            children: [
-              AppCard(color: C.mint, border: C.mint, [
-                T(
-                  '${cls?.courseName ?? 'Mata Kuliah'} · ${cls?.classGroup ?? ''}',
-                  size: 15,
-                  weight: bold,
+          title: 'Monitoring sesi',
+          back: 'DosenKelas',
+          gap: 10,
+          onRefresh: session == null
+              ? null
+              : () => app.lecturerDashboard.loadSessionRoster(session.id),
+          children: [
+            AppCard(
+              color: C.mintSoft,
+              border: C.green.withAlpha(140),
+              gap: 10,
+              [
+                Row(
+                  children: [
+                    Expanded(
+                      child: T(
+                        '${cls?.courseName ?? 'Mata Kuliah'} · ${cls?.classGroup ?? ''}',
+                        size: 15.5,
+                        weight: bold,
+                      ),
+                    ),
+                    Pill(
+                      session?.status == SessionStatus.open
+                          ? 'Aktif'
+                          : 'Selesai',
+                      session?.status == SessionStatus.open
+                          ? C.yellow
+                          : C.white,
+                      null,
+                      C.ink,
+                      session?.status == SessionStatus.open
+                          ? C.orange
+                          : C.muted,
+                    ),
+                  ],
                 ),
-                T(sessionInfo, size: 12),
-              ]),
-              if (app.lecturerDashboard.isLoading && roster.isEmpty)
-                const AppCard([InfoRow('clock', 'Memuat daftar mahasiswa...')])
-              else if (roster.isEmpty)
-                const AppCard([
-                  InfoRow('user', 'Belum ada data mahasiswa pada sesi ini')
-                ])
-              else
-                for (final item in roster) _student(item),
-              gapFill,
-              if (session != null) ...[
-                Btn('Catat manual', () {
-                  app.selectedClass = cls;
-                  go(context, 'PresensiManual');
-                }, icon: 'user'),
-                if (session.status == SessionStatus.open)
-                  Btn.outline(
-                    app.lecturerDashboard.isActionBusy
-                        ? 'Menutup sesi...'
-                        : 'Tutup sesi',
-                    app.lecturerDashboard.isActionBusy
-                        ? null
-                        : () async {
-                            final ok = await app.lecturerDashboard
-                                .closeSession(session.id);
-                            if (!context.mounted) return;
-                            if (ok) {
-                              go(context, 'DosenKelas');
-                            } else {
-                              toast(
-                                  context,
-                                  app.lecturerDashboard.errorMessage ??
-                                      'Gagal menutup sesi.');
-                            }
-                          },
-                    border: C.orange,
+                T(sessionInfo, size: 12.5, color: C.inkSoft),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: progress.clamp(0.0, 1.0),
+                    minHeight: 8,
+                    color: C.darkGreen,
+                    backgroundColor: C.white,
                   ),
+                ),
+                Wrap(
+                  spacing: 12,
+                  runSpacing: 4,
+                  children: [
+                    T('Hadir: $hadirCount',
+                        size: 11.5, weight: semi, color: C.darkGreen),
+                    T('Izin/Sakit: $izinCount',
+                        size: 11.5, weight: semi, color: C.inkSoft),
+                    T('Belum: $belumCount',
+                        size: 11.5, weight: semi, color: C.red),
+                  ],
+                ),
               ],
-            ]);
+            ),
+            if (roster.isNotEmpty)
+              Row(
+                children: spaced([
+                  for (final f in const ['Semua', 'Hadir', 'Belum'])
+                    Material(
+                      color: _filter == f ? C.amber : C.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                        side: BorderSide(
+                          color: _filter == f ? C.amber : C.line,
+                        ),
+                      ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () => setState(() => _filter = f),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 7,
+                          ),
+                          child: T(
+                            f,
+                            size: 12.5,
+                            weight: _filter == f ? bold : semi,
+                            color: _filter == f ? C.ink : C.muted,
+                          ),
+                        ),
+                      ),
+                    ),
+                ], 8),
+              ),
+            if (app.lecturerDashboard.isLoading && roster.isEmpty)
+              const AppCard([
+                InfoRow(
+                  'clock',
+                  'Memuat daftar mahasiswa...',
+                  iconColor: C.muted,
+                  badgeBg: C.mintSoft,
+                ),
+              ])
+            else if (filteredRoster.isEmpty)
+              const AppCard([
+                InfoRow(
+                  'user',
+                  'Belum ada data mahasiswa pada filter ini',
+                  iconColor: C.muted,
+                  badgeBg: C.paper,
+                ),
+              ])
+            else
+              for (final item in filteredRoster) _student(item),
+            gapFill,
+            if (session != null) ...[
+              Btn('Catat manual', () {
+                app.selectedClass = cls;
+                go(context, 'PresensiManual');
+              }, icon: 'user'),
+              if (session.status == SessionStatus.open)
+                Btn.outline(
+                  app.lecturerDashboard.isActionBusy
+                      ? 'Menutup sesi...'
+                      : 'Tutup sesi',
+                  app.lecturerDashboard.isActionBusy
+                      ? null
+                      : () async {
+                          final ok = await app.lecturerDashboard
+                              .closeSession(session.id);
+                          if (!context.mounted) return;
+                          if (ok) {
+                            go(context, 'DosenKelas');
+                          } else {
+                            toast(
+                              context,
+                              app.lecturerDashboard.errorMessage ??
+                                  'Gagal menutup sesi.',
+                            );
+                          }
+                        },
+                  border: C.orange,
+                  textColor: C.red,
+                  isLoading: app.lecturerDashboard.isActionBusy,
+                ),
+            ],
+          ],
+        );
       },
     );
   }
@@ -439,8 +784,10 @@ class _ManualScreenState extends State<ManualScreen> {
     if (ok) {
       go(context, 'Monitoring');
     } else {
-      toast(context,
-          app.lecturerDashboard.errorMessage ?? 'Gagal menyimpan presensi.');
+      toast(
+        context,
+        app.lecturerDashboard.errorMessage ?? 'Gagal menyimpan presensi.',
+      );
     }
   }
 
@@ -473,45 +820,59 @@ class _ManualScreenState extends State<ManualScreen> {
       builder: (context, _) {
         final busy = app.lecturerDashboard.isActionBusy;
         return Screen(title: 'Presensi manual', back: 'Monitoring', children: [
-          if (studentLabels.isNotEmpty)
-            Select(
-              'Mahasiswa',
-              studentLabels,
-              value: activeStudentLabel,
-              onChanged: (label) {
-                for (final r in roster) {
-                  if ('${r.fullName} (${r.nim})' == label) {
-                    setState(() => _selectedStudentId = r.studentId);
-                    break;
-                  }
-                }
-              },
-            )
-          else
-            const AppCard([
-              InfoRow('user', 'Belum ada daftar mahasiswa')
-            ]),
-          Select(
-            'Status',
-            statusOptions.map((s) => s.displayName).toList(),
-            value: _selectedStatus.displayName,
-            onChanged: (label) {
-              setState(() {
-                _selectedStatus =
-                    statusOptions.firstWhere((s) => s.displayName == label);
-              });
-            },
+          AppCard(
+            gap: 12,
+            [
+              if (studentLabels.isNotEmpty)
+                Select(
+                  'Mahasiswa',
+                  studentLabels,
+                  value: activeStudentLabel,
+                  onChanged: (label) {
+                    for (final r in roster) {
+                      if ('${r.fullName} (${r.nim})' == label) {
+                        setState(() => _selectedStudentId = r.studentId);
+                        break;
+                      }
+                    }
+                  },
+                )
+              else
+                const InfoRow(
+                  'user',
+                  'Belum ada daftar mahasiswa',
+                  iconColor: C.muted,
+                  badgeBg: C.paper,
+                ),
+              Select(
+                'Status',
+                statusOptions.map((s) => s.displayName).toList(),
+                value: _selectedStatus.displayName,
+                onChanged: (label) {
+                  setState(() {
+                    _selectedStatus =
+                        statusOptions.firstWhere((s) => s.displayName == label);
+                  });
+                },
+              ),
+              Field(
+                'Alasan (wajib)',
+                'Contoh: kamera HP rusak',
+                controller: _reason,
+                lines: 3,
+              ),
+            ],
           ),
-          Field('Alasan (wajib)', 'Contoh: kamera HP rusak',
-              controller: _reason, lines: 3),
-          const AppCard(color: C.yellow, border: C.yellow, [
-            T('Alasan disimpan di log audit bersama nama dosen dan waktu.',
-                size: 13),
-          ]),
+          const NoticeBanner(
+            'Alasan disimpan di log audit bersama nama dosen dan waktu.',
+            icon: 'shield',
+          ),
           gapFill,
           Btn(
             busy ? 'Menyimpan...' : 'Simpan kehadiran',
             busy ? null : _save,
+            isLoading: busy,
+            icon: 'check',
           ),
         ]);
       },
@@ -528,6 +889,7 @@ class LettersScreen extends StatefulWidget {
 
 class _LettersScreenState extends State<LettersScreen> {
   bool _loaded = false;
+  String _filter = 'Semua';
 
   @override
   void didChangeDependencies() {
@@ -553,26 +915,100 @@ class _LettersScreenState extends State<LettersScreen> {
       builder: (context, _) {
         final leaves = app.lecturerLeave.leaves;
         final pending = app.lecturerLeave.pendingCount;
+        final filtered = leaves.where((lv) {
+          if (_filter == 'Menunggu') {
+            return lv.status == LeaveReviewStatus.pending;
+          }
+          if (_filter == 'Selesai') {
+            return lv.status != LeaveReviewStatus.pending;
+          }
+          return true;
+        }).toList();
 
         return Screen(
-            title: 'Surat izin / sakit',
-            nav: BottomMenu.lecturer('Surat', pendingLeaves: pending),
-            children: [
-              T('$pending menunggu ditinjau', size: 16, weight: bold),
-              if (app.lecturerLeave.isLoading && leaves.isEmpty)
-                const AppCard([InfoRow('clock', 'Memuat pengajuan surat...')])
-              else if (leaves.isEmpty)
-                const AppCard([
-                  InfoRow('doc', 'Belum ada surat masuk')
-                ])
-              else
-                for (final lv in leaves)
-                  AppCard([
+          title: 'Surat izin / sakit',
+          nav: BottomMenu.lecturer('Surat', pendingLeaves: pending),
+          onRefresh: () => app.lecturerLeave.load(),
+          children: [
+            SectionHeader(
+              '$pending menunggu ditinjau',
+              trailing: leaves.isNotEmpty
+                  ? Pill('${leaves.length} total', C.mintSoft, null, C.darkGreen)
+                  : null,
+            ),
+            if (leaves.isNotEmpty)
+              Row(
+                children: spaced([
+                  for (final f in const ['Semua', 'Menunggu', 'Selesai'])
+                    Material(
+                      color: _filter == f ? C.amber : C.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(999),
+                        side: BorderSide(
+                          color: _filter == f ? C.amber : C.line,
+                        ),
+                      ),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () => setState(() => _filter = f),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 7,
+                          ),
+                          child: T(
+                            f,
+                            size: 12.5,
+                            weight: _filter == f ? bold : semi,
+                            color: _filter == f ? C.ink : C.muted,
+                          ),
+                        ),
+                      ),
+                    ),
+                ], 8),
+              ),
+            if (app.lecturerLeave.isLoading && leaves.isEmpty)
+              const AppCard([
+                InfoRow(
+                  'clock',
+                  'Memuat pengajuan surat...',
+                  iconColor: C.muted,
+                  badgeBg: C.mintSoft,
+                ),
+              ])
+            else if (filtered.isEmpty)
+              const AppCard([
+                InfoRow(
+                  'doc',
+                  'Belum ada surat masuk',
+                  iconColor: C.muted,
+                  badgeBg: C.paper,
+                ),
+              ])
+            else
+              for (final lv in filtered)
+                AppCard(
+                  padding: 12,
+                  onTap: () {
+                    app.selectedLeave = lv;
+                    go(context, 'DetailSurat');
+                  },
+                  [
                     InfoRow(
                       'doc',
                       lv.studentName,
                       sub:
                           '${lv.leaveType.displayName} · ${lv.courseName} · ${AppFmt.shortDate(lv.createdAt)}',
+                      iconColor: switch (lv.status) {
+                        LeaveReviewStatus.pending => C.amber,
+                        LeaveReviewStatus.approved => C.darkGreen,
+                        LeaveReviewStatus.rejected => C.red,
+                      },
+                      badgeBg: switch (lv.status) {
+                        LeaveReviewStatus.pending => C.amberSoft,
+                        LeaveReviewStatus.approved => C.mintSoft,
+                        LeaveReviewStatus.rejected => C.badSoft,
+                      },
                       trailing: Pill(
                         lv.status == LeaveReviewStatus.pending
                             ? 'Tinjau'
@@ -580,16 +1016,21 @@ class _LettersScreenState extends State<LettersScreen> {
                         switch (lv.status) {
                           LeaveReviewStatus.pending => C.yellow,
                           LeaveReviewStatus.approved => C.mint,
-                          LeaveReviewStatus.rejected => C.bad,
+                          LeaveReviewStatus.rejected => C.badSoft,
+                        },
+                        null,
+                        C.ink,
+                        switch (lv.status) {
+                          LeaveReviewStatus.pending => C.orange,
+                          LeaveReviewStatus.approved => C.darkGreen,
+                          LeaveReviewStatus.rejected => C.red,
                         },
                       ),
-                      onTap: () {
-                        app.selectedLeave = lv;
-                        go(context, 'DetailSurat');
-                      },
-                    )
-                  ]),
-            ]);
+                    ),
+                  ],
+                ),
+          ],
+        );
       },
     );
   }
@@ -622,8 +1063,10 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
     if (ok) {
       go(context, 'ReviewSurat');
     } else {
-      toast(context,
-          app.lecturerLeave.errorMessage ?? 'Gagal memproses keputusan.');
+      toast(
+        context,
+        app.lecturerLeave.errorMessage ?? 'Gagal memproses keputusan.',
+      );
     }
   }
 
@@ -640,44 +1083,69 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
         final busy = app.lecturerLeave.isSubmitting;
 
         return Screen(title: 'Tinjau surat', back: 'ReviewSurat', children: [
-          AppCard([
-            InfoRow(
-              'user',
-              leave?.studentName ?? 'Mahasiswa',
-              sub: leave != null
-                  ? '${leave.studentNim} · ${leave.courseName} · ${AppFmt.shortDate(leave.createdAt)}'
-                  : '-',
-              trailing: Pill(
-                leave?.leaveType.displayName ?? 'Sakit',
-                C.yellow,
+          AppCard(
+            divided: true,
+            gap: 10,
+            [
+              InfoRow(
+                'user',
+                leave?.studentName ?? 'Mahasiswa',
+                sub: leave != null
+                    ? '${leave.studentNim} · ${leave.courseName} · ${AppFmt.shortDate(leave.createdAt)}'
+                    : '-',
+                iconColor: C.darkGreen,
+                badgeBg: C.mintSoft,
+                trailing: Pill(
+                  leave?.leaveType.displayName ?? 'Sakit',
+                  C.yellow,
+                ),
               ),
-            ),
-            T('Alasan: ${leave?.reason ?? '-'}', size: 13),
-          ]),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const T('Alasan pengajuan', size: 12, weight: semi, color: C.muted),
+                  const SizedBox(height: 4),
+                  T(leave?.reason ?? '-', size: 13.5),
+                ],
+              ),
+            ],
+          ),
           Preview(
             'doc',
-            leave != null
-                ? '${leave.attachmentFileName} (${AppFmt.fileSize(leave.attachmentSizeBytes)})'
-                : 'lampiran-surat.pdf',
-            height: 170,
-            iconSize: 72,
+            leave != null ? leave.attachmentFileName : 'lampiran-surat.pdf',
+            subtitle: leave != null
+                ? 'Ukuran berkas ${AppFmt.fileSize(leave.attachmentSizeBytes)}'
+                : 'Berkas lampiran surat',
+            height: 156,
+            iconSize: 64,
           ),
-          Field('Catatan (opsional)', 'Tulis catatan bila perlu',
-              controller: _note, lines: 3),
+          Field(
+            'Catatan (opsional)',
+            'Tulis catatan bila perlu',
+            controller: _note,
+            lines: 3,
+          ),
           gapFill,
           if (leave != null && leave.status == LeaveReviewStatus.pending) ...[
             Btn(
               busy ? 'Memproses...' : 'Setujui',
               busy ? null : () => _review(leave, LeaveReviewStatus.approved),
+              isLoading: busy,
               icon: 'check',
             ),
             Btn.outline(
               'Tolak',
               busy ? null : () => _review(leave, LeaveReviewStatus.rejected),
               border: C.orange,
+              textColor: C.red,
+              icon: 'x',
             ),
           ] else
-            Btn('Kembali ke daftar surat', () => go(context, 'ReviewSurat')),
+            Btn(
+              'Kembali ke daftar surat',
+              () => go(context, 'ReviewSurat'),
+              icon: 'back',
+            ),
         ]);
       },
     );

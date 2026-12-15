@@ -16,8 +16,17 @@ Color _statusColor(AttendanceStatus status) => switch (status) {
       AttendanceStatus.terlambat ||
       AttendanceStatus.izin ||
       AttendanceStatus.sakit =>
-        C.yellow,
-      AttendanceStatus.alpa || AttendanceStatus.belumAbsen => C.bad,
+        C.amberSoft,
+      AttendanceStatus.alpa || AttendanceStatus.belumAbsen => C.badSoft,
+    };
+
+Color _statusDotColor(AttendanceStatus status) => switch (status) {
+      AttendanceStatus.hadir => C.darkGreen,
+      AttendanceStatus.terlambat ||
+      AttendanceStatus.izin ||
+      AttendanceStatus.sakit =>
+        C.amber,
+      AttendanceStatus.alpa || AttendanceStatus.belumAbsen => C.red,
     };
 
 class HistoryScreen extends StatefulWidget {
@@ -62,57 +71,109 @@ class _HistoryScreenState extends State<HistoryScreen> {
         final filtered = records.where(_matchesFilter).toList();
 
         return Screen(
-            title: 'Riwayat presensi',
-            nav: const BottomMenu.student('Riwayat'),
-            children: [
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                for (final f in const [
-                  'Semua',
-                  'Hadir',
-                  'Terlambat',
-                  'Izin',
-                  'Sakit',
-                  'Alpa',
-                ])
-                  InkWell(
-                    onTap: () => setState(() => _filter = f),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: _filter == f ? C.amber : C.white,
+          title: 'Riwayat presensi',
+          nav: const BottomMenu.student('Riwayat'),
+          onRefresh: () => app.studentHistory.load(),
+          children: [
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: spaced([
+                  for (final f in const [
+                    'Semua',
+                    'Hadir',
+                    'Terlambat',
+                    'Izin',
+                    'Sakit',
+                    'Alpa',
+                  ])
+                    Material(
+                      color: _filter == f ? C.amber : C.white,
+                      shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: C.line),
+                        side: BorderSide(
+                          color: _filter == f ? C.amber : C.line,
+                        ),
                       ),
-                      child: T(f, size: 13, weight: semi),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(999),
+                        onTap: () => setState(() => _filter = f),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          child: T(
+                            f,
+                            size: 13,
+                            weight: _filter == f ? bold : semi,
+                            color: _filter == f ? C.ink : C.muted,
+                          ),
+                        ),
+                      ),
                     ),
-                  ),
-              ]),
-              if (app.studentHistory.isLoading && records.isEmpty)
-                const AppCard([
-                  InfoRow('clock', 'Memuat riwayat presensi...')
-                ])
-              else if (filtered.isEmpty)
-                const AppCard([
-                  InfoRow('hist', 'Belum ada catatan presensi',
-                      sub: 'Riwayat kehadiranmu akan muncul di sini')
-                ])
-              else
-                for (final r in filtered)
-                  AppCard([
+                ], 8),
+              ),
+            ),
+            if (records.isNotEmpty)
+              SectionHeader(
+                'Catatan kehadiran',
+                trailing: Pill(
+                  '${filtered.length} catatan',
+                  C.mintSoft,
+                  null,
+                  C.darkGreen,
+                ),
+              ),
+            if (app.studentHistory.isLoading && records.isEmpty)
+              const AppCard([
+                InfoRow(
+                  'clock',
+                  'Memuat riwayat presensi...',
+                  iconColor: C.muted,
+                  badgeBg: C.mintSoft,
+                ),
+              ])
+            else if (filtered.isEmpty)
+              AppCard([
+                InfoRow(
+                  'hist',
+                  _filter == 'Semua'
+                      ? 'Belum ada catatan presensi'
+                      : 'Tidak ada status $_filter',
+                  sub: 'Riwayat kehadiranmu akan muncul di sini',
+                  iconColor: C.muted,
+                  badgeBg: C.paper,
+                ),
+              ])
+            else
+              for (final r in filtered)
+                AppCard(
+                  padding: 12,
+                  onTap: () {
+                    app.selectedRecord = r;
+                    go(context, 'DetailRiwayat');
+                  },
+                  [
                     InfoRow(
                       'cal',
                       r.courseName,
-                      sub: '${AppFmt.shortDateTime(r.recordedAt)} · ${r.meetingLabel}',
+                      sub:
+                          '${AppFmt.shortDateTime(r.recordedAt)} · ${r.meetingLabel}',
+                      iconColor: _statusDotColor(r.status),
+                      badgeBg: _statusColor(r.status),
                       trailing: Pill(
-                          r.status.displayName, _statusColor(r.status)),
-                      onTap: () {
-                        app.selectedRecord = r;
-                        go(context, 'DetailRiwayat');
-                      },
-                    )
-                  ]),
-            ]);
+                        r.status.displayName,
+                        _statusColor(r.status),
+                        null,
+                        C.ink,
+                        _statusDotColor(r.status),
+                      ),
+                    ),
+                  ],
+                ),
+          ],
+        );
       },
     );
   }
@@ -130,20 +191,46 @@ class HistoryDetailScreen extends StatelessWidget {
         : 'Detail presensi';
 
     return Screen(title: 'Detail presensi', back: 'Riwayat', children: [
-      const Preview('face', 'Verifikasi biometrik on-device',
-          height: 200, iconSize: 88),
-      left(Pill(
-        badgeText,
-        rec != null ? _statusColor(rec.status) : C.mint,
-      )),
+      const Preview(
+        'face',
+        'Verifikasi biometrik on-device',
+        subtitle: 'Data wajah diproses lokal tanpa menyimpan foto mentah',
+        height: 164,
+        iconSize: 72,
+      ),
+      left(
+        Pill(
+          badgeText,
+          rec != null ? _statusColor(rec.status) : C.mint,
+          null,
+          C.ink,
+          rec != null ? _statusDotColor(rec.status) : C.darkGreen,
+        ),
+      ),
       AttendanceSummaryCard(record: rec),
-      AppCard([
-        InfoRow('shield', 'ID presensi', sub: rec?.id ?? '-'),
-        if (rec?.note != null && rec!.note!.isNotEmpty)
-          InfoRow('doc', 'Catatan', sub: rec.note!),
-      ]),
+      AppCard(
+        divided: true,
+        gap: 8,
+        [
+          InfoRow(
+            'shield',
+            'ID presensi',
+            sub: rec?.id ?? '-',
+            iconColor: C.darkGreen,
+            badgeBg: C.mintSoft,
+          ),
+          if (rec?.note != null && rec!.note!.isNotEmpty)
+            InfoRow(
+              'doc',
+              'Catatan',
+              sub: rec.note!,
+              iconColor: C.inkSoft,
+              badgeBg: C.amberSoft,
+            ),
+        ],
+      ),
       gapFill,
-      Btn('Kembali ke riwayat', () => go(context, 'Riwayat')),
+      Btn('Kembali ke riwayat', () => go(context, 'Riwayat'), icon: 'back'),
     ]);
   }
 }
