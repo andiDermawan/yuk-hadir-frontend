@@ -72,8 +72,11 @@ class _YukHadirAppState extends State<YukHadirApp> {
     );
   }
 
-  Route<dynamic> _route(RouteSettings settings) => MaterialPageRoute(
+  Route<dynamic> _route(RouteSettings settings) => PageRouteBuilder<dynamic>(
         settings: settings,
-        builder: screens[settings.name!.substring(1)]!,
+        transitionDuration: Duration.zero,
+        reverseTransitionDuration: Duration.zero,
+        pageBuilder: (context, animation, secondaryAnimation) =>
+            screens[settings.name!.substring(1)]!(context),
       );
 }
