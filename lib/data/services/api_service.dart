@@ -21,6 +21,11 @@ abstract class ApiService {
     required String deviceId,
   });
 
+  Future<void> logout({
+    required String accessToken,
+    required String deviceId,
+  });
+
   Future<User> enrollFace({
     required String accessToken,
     required String deviceId,

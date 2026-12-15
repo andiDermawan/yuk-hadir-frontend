@@ -38,7 +38,7 @@ class ServiceLocator {
 
   /// Membuat instance [ServiceLocator] standar aplikasi atau versi in-memory untuk testing.
   factory ServiceLocator.create({bool? useMockApi, bool forTesting = false}) {
-    final mockEnabled = useMockApi ?? AppConfig.useMockApi;
+    final mockEnabled = useMockApi ?? (forTesting ? true : AppConfig.useMockApi);
     final serverTime = ServerTimeService();
     final secureStorage = forTesting
         ? InMemorySecureStorageService()
@@ -47,7 +47,7 @@ class ServiceLocator {
       secureStorage: secureStorage,
       skipPlatformChecks: forTesting,
     );
-    final locationService = LocationService();
+    final locationService = LocationService(allowSimulation: mockEnabled);
     final faceRecognizer = FaceRecognizerService(skipAssetLoad: forTesting);
     final ApiService apiService = mockEnabled
         ? MockApiService(serverTimeService: serverTime)

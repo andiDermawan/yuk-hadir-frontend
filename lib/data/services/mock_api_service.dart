@@ -413,6 +413,15 @@ class MockApiService implements ApiService {
   }
 
   @override
+  Future<void> logout({
+    required String accessToken,
+    required String deviceId,
+  }) async {
+    _serverNowUtc();
+    _userIdByToken.remove(accessToken);
+  }
+
+  @override
   Future<User> enrollFace({
     required String accessToken,
     required String deviceId,

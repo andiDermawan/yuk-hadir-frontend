@@ -32,7 +32,9 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      YukHadirApp(locator: ServiceLocator.create(forTesting: true)),
+      YukHadirApp(
+        locator: ServiceLocator.create(useMockApi: true, forTesting: true),
+      ),
     );
     await tester.pumpAndSettle();
 
@@ -62,7 +64,7 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
 
-    final locator = ServiceLocator.create(forTesting: true);
+    final locator = ServiceLocator.create(useMockApi: true, forTesting: true);
     await tester.pumpWidget(YukHadirApp(locator: locator));
     await tester.pumpAndSettle();
 

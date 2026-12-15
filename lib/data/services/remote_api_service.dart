@@ -25,9 +25,9 @@ class RemoteApiService implements ApiService {
                baseUrl: baseUrl,
                connectTimeout: const Duration(seconds: 12),
                receiveTimeout: const Duration(seconds: 20),
+               contentType: Headers.jsonContentType,
                headers: const <String, dynamic>{
                  'Accept': 'application/json',
-                 'Content-Type': 'application/json',
                },
              ),
            );
@@ -136,6 +136,25 @@ class RemoteApiService implements ApiService {
             .toList(growable: false),
         serverTime: serverTime,
       );
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  @override
+  Future<void> logout({
+    required String accessToken,
+    required String deviceId,
+  }) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/auth/logout',
+        options: _authOptions(accessToken, deviceId),
+      );
+      final data = response.data;
+      if (data != null) {
+        _syncServerTime(data);
+      }
     } on DioException catch (e) {
       throw _mapDioError(e);
     }
@@ -254,11 +273,21 @@ class RemoteApiService implements ApiService {
         'session_id': sessionId,
         'leave_type': leaveType.apiValue,
         'reason': reason,
-        'attachment': MultipartFile.fromBytes(fileBytes, filename: fileName),
+        'attachment': MultipartFile.fromBytes(
+          fileBytes,
+          filename: fileName,
+          contentType: DioMediaType.parse(mimeType),
+        ),
       });
       final response = await _dio.post<Map<String, dynamic>>(
         '/leaves',
-        options: _authOptions(accessToken, deviceId),
+        options: Options(
+          headers: <String, dynamic>{
+            'Authorization': 'Bearer $accessToken',
+            'X-Device-Id': deviceId,
+          },
+          contentType: Headers.multipartFormDataContentType,
+        ),
         data: formData,
       );
       final data = response.data!;

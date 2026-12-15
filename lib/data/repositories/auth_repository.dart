@@ -166,6 +166,15 @@ class AuthRepository {
   }
 
   Future<void> logout() async {
+    final token = _accessToken;
+    if (token != null) {
+      try {
+        final deviceId = await requireDeviceId();
+        await _apiService.logout(accessToken: token, deviceId: deviceId);
+      } catch (_) {
+        // Tetap bersihkan sesi lokal walau jaringan offline atau token sudah expired.
+      }
+    }
     _accessToken = null;
     _currentUser = null;
     _cachedFaceEmbedding = null;

@@ -18,14 +18,18 @@ enum SimulationLocationMode {
 
 /// Layanan pembacaan lokasi GPS presisi tinggi dengan deteksi Fake GPS (`isMocked`).
 class LocationService {
-  SimulationLocationMode _simulationMode = AppConfig.useMockApi
-      ? SimulationLocationMode.insideCampus
-      : SimulationLocationMode.realGps;
+  LocationService({this.allowSimulation = AppConfig.useMockApi})
+    : _simulationMode = allowSimulation
+          ? SimulationLocationMode.insideCampus
+          : SimulationLocationMode.realGps;
+
+  final bool allowSimulation;
+  SimulationLocationMode _simulationMode;
 
   SimulationLocationMode get simulationMode => _simulationMode;
 
   void setSimulationMode(SimulationLocationMode mode) {
-    if (!AppConfig.useMockApi) return;
+    if (!allowSimulation) return;
     _simulationMode = mode;
   }
 
@@ -33,7 +37,7 @@ class LocationService {
   Future<LocationSnapshot> getCurrentLocation({
     required CampusLocation referenceCampus,
   }) async {
-    if (AppConfig.useMockApi &&
+    if (allowSimulation &&
         _simulationMode != SimulationLocationMode.realGps) {
       return _buildSimulatedLocation(referenceCampus);
     }
