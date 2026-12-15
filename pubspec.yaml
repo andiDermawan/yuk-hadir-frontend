@@ -1,20 +1,27 @@
-name: yuk_hadir_frontend
-description: Frontend UI/UX Aplikasi Presensi Perkuliahan Berbasis Pengenalan Wajah - YUKHADIR!
-publish_to: 'none'
+name: yuk_hadir
+description: Aplikasi presensi kuliah dengan wajah.
+publish_to: none
 version: 1.0.0+1
 
 environment:
-  sdk: '>=3.0.0 <4.0.0'
+  sdk: ^3.3.0
 
 dependencies:
   flutter:
     sdk: flutter
-  google_fonts: ^6.2.1
+  image_picker: ^1.1.2
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  flutter_lints: ^3.0.0
 
 flutter:
   uses-material-design: true
+  fonts:
+    - family: Jakarta
+      fonts:
+        - asset: assets/fonts/PlusJakartaSans-Regular.ttf
+        - asset: assets/fonts/PlusJakartaSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/PlusJakartaSans-ExtraBold.ttf
+          weight: 800
