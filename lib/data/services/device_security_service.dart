@@ -70,7 +70,7 @@ class DeviceSecurityService {
     required bool bypassChecks,
   }) async {
     var storedId = await _secureStorage.readDeviceId();
-    var deviceName = 'Perangkat Hadira';
+    var deviceName = 'Perangkat YUKHADIR!';
 
     if (!bypassChecks) {
       try {

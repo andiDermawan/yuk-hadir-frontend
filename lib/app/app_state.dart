@@ -1,6 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
+import '../data/services/remote_api_service.dart';
 import '../domain/logic/geofence_validator.dart';
+import '../domain/models/app_notification.dart';
 import '../domain/models/attendance_record.dart';
 import '../domain/models/attendance_session.dart';
 import '../domain/models/leave_request.dart';
@@ -39,7 +43,12 @@ class AppState extends ChangeNotifier {
       ),
       lecturerLeave = LecturerLeaveViewModel(
         leaveRepository: locator.leaveRepository,
-      );
+      ) {
+    final api = locator.apiService;
+    if (api is RemoteApiService) {
+      api.onUnauthorized = (_, message) => handleSessionExpired(message);
+    }
+  }
 
   static AppState? _instance;
 
@@ -58,6 +67,7 @@ class AppState extends ChangeNotifier {
   }
 
   final ServiceLocator locator;
+  final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
   final AuthViewModel auth;
   final StudentDashboardViewModel studentDashboard;
   final StudentHistoryViewModel studentHistory;
@@ -76,6 +86,11 @@ class AppState extends ChangeNotifier {
   LeaveRequest? selectedLeave;
   String? deviceRejectedMessage;
   bool locationChecking = false;
+
+  List<AppNotificationItem> notifications = const <AppNotificationItem>[];
+  bool notificationsLoading = false;
+  bool reminderEnabled = true;
+  bool _handlingSessionExpiry = false;
 
   /// Kelas aktif yang sedang dipilih, atau kelas yang sedang membuka sesi, atau kelas pertama hari ini.
   TodayClassSchedule? get activeOrFirstClass {
@@ -101,6 +116,8 @@ class AppState extends ChangeNotifier {
       studentDashboard.loadAll(),
       studentHistory.load(),
       studentLeave.load(),
+      loadNotifications(),
+      loadReminderPreference(),
     ]);
     notifyListeners();
   }
@@ -110,8 +127,88 @@ class AppState extends ChangeNotifier {
     await Future.wait([
       lecturerDashboard.loadClasses(),
       lecturerLeave.load(),
+      loadNotifications(),
     ]);
     notifyListeners();
+  }
+
+  Future<void> loadNotifications() async {
+    if (!auth.isAuthenticated) return;
+    notificationsLoading = true;
+    notifyListeners();
+    try {
+      final token = locator.authRepository.requireToken();
+      final deviceId = await locator.authRepository.requireDeviceId();
+      notifications = await locator.apiService.getNotifications(
+        accessToken: token,
+        deviceId: deviceId,
+      );
+    } catch (_) {
+      // Fallback ke daftar yang sudah ada bila jaringan gagal.
+    } finally {
+      notificationsLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadReminderPreference() async {
+    final saved = await locator.secureStorageService.readReminderEnabled();
+    if (saved != null) {
+      reminderEnabled = saved;
+      notifyListeners();
+    }
+  }
+
+  Future<void> setReminderEnabled(bool enabled) async {
+    reminderEnabled = enabled;
+    notifyListeners();
+    await locator.secureStorageService.saveReminderEnabled(enabled);
+    if (!auth.isAuthenticated) return;
+    try {
+      final token = locator.authRepository.requireToken();
+      final deviceId = await locator.authRepository.requireDeviceId();
+      reminderEnabled = await locator.apiService.updateReminderSetting(
+        accessToken: token,
+        deviceId: deviceId,
+        reminderEnabled: enabled,
+      );
+      await locator.secureStorageService.saveReminderEnabled(reminderEnabled);
+      notifyListeners();
+    } catch (_) {}
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    final token = locator.authRepository.requireToken();
+    final deviceId = await locator.authRepository.requireDeviceId();
+    await locator.apiService.changePassword(
+      accessToken: token,
+      deviceId: deviceId,
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
+  }
+
+  Future<String> requestFaceReregister(String reason) async {
+    final token = locator.authRepository.requireToken();
+    final deviceId = await locator.authRepository.requireDeviceId();
+    return locator.apiService.requestFaceReregister(
+      accessToken: token,
+      deviceId: deviceId,
+      reason: reason,
+    );
+  }
+
+  Future<Uint8List> downloadLeaveAttachment(String leaveId) async {
+    final token = locator.authRepository.requireToken();
+    final deviceId = await locator.authRepository.requireDeviceId();
+    return locator.apiService.downloadLeaveAttachment(
+      accessToken: token,
+      deviceId: deviceId,
+      leaveId: leaveId,
+    );
   }
 
   /// Mengevaluasi keamanan perangkat & geofence kampus untuk sesi kuliah tertentu.
@@ -145,8 +242,39 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> logout() async {
-    await auth.logout();
+  /// Dipanggil otomatis bila server mengembalikan 401 (token kedaluwarsa/dicabut).
+  Future<void> handleSessionExpired(String message) async {
+    if (_handlingSessionExpiry || !auth.isAuthenticated) return;
+    _handlingSessionExpiry = true;
+    try {
+      await locator.authRepository.logout(revokeRemote: false);
+      _clearSessionSelections();
+      notifyListeners();
+
+      final nav = navigatorKey.currentState;
+      if (nav != null) {
+        nav.pushNamedAndRemoveUntil('/Login', (_) => false);
+      }
+      final ctx = navigatorKey.currentContext;
+      if (ctx != null && ctx.mounted) {
+        ScaffoldMessenger.maybeOf(ctx)
+          ?..hideCurrentSnackBar()
+          ..showSnackBar(
+            SnackBar(
+              content: Text(
+                message.isNotEmpty
+                    ? message
+                    : 'Sesi login berakhir. Silakan masuk kembali.',
+              ),
+            ),
+          );
+      }
+    } finally {
+      _handlingSessionExpiry = false;
+    }
+  }
+
+  void _clearSessionSelections() {
     selectedClass = null;
     selectedRecord = null;
     lastSubmittedRecord = null;
@@ -157,6 +285,12 @@ class AppState extends ChangeNotifier {
     remainingFaceAttempts = 3;
     selectedLeave = null;
     deviceRejectedMessage = null;
+    notifications = const <AppNotificationItem>[];
+  }
+
+  Future<void> logout() async {
+    await auth.logout();
+    _clearSessionSelections();
     notifyListeners();
   }
 

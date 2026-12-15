@@ -3,18 +3,19 @@ import 'dart:typed_data';
 
 import 'package:uuid/uuid.dart';
 
-import '../../app/app_config.dart';
-import '../../domain/logic/biometric_math.dart';
-import '../../domain/logic/geofence_validator.dart';
-import '../../domain/models/attendance_record.dart';
-import '../../domain/models/attendance_session.dart';
-import '../../domain/models/campus_location.dart';
-import '../../domain/models/leave_request.dart';
-import '../../domain/models/user.dart';
-import '../models/api_exception.dart';
-import '../models/api_models.dart';
-import 'api_service.dart';
-import 'server_time_service.dart';
+import 'package:yuk_hadir/app/app_config.dart';
+import 'package:yuk_hadir/domain/logic/biometric_math.dart';
+import 'package:yuk_hadir/domain/logic/geofence_validator.dart';
+import 'package:yuk_hadir/domain/models/app_notification.dart';
+import 'package:yuk_hadir/domain/models/attendance_record.dart';
+import 'package:yuk_hadir/domain/models/attendance_session.dart';
+import 'package:yuk_hadir/domain/models/campus_location.dart';
+import 'package:yuk_hadir/domain/models/leave_request.dart';
+import 'package:yuk_hadir/domain/models/user.dart';
+import 'package:yuk_hadir/data/models/api_exception.dart';
+import 'package:yuk_hadir/data/models/api_models.dart';
+import 'package:yuk_hadir/data/services/api_service.dart';
+import 'package:yuk_hadir/data/services/server_time_service.dart';
 
 /// Simulasi backend Hadira secara in-memory dengan penegakan aturan keamanan server-side
 /// dan state bersama antara role Mahasiswa & Dosen.
@@ -1108,6 +1109,114 @@ class MockApiService implements ApiService {
     return updated;
   }
 
+  @override
+  Future<void> changePassword({
+    required String accessToken,
+    required String deviceId,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    _serverNowUtc();
+    final record = _requireAuth(accessToken, deviceId);
+    if (record.password != currentPassword) {
+      throw const ApiException(
+        statusCode: 401,
+        code: 'INVALID_CREDENTIALS',
+        message: 'Kata sandi saat ini tidak cocok.',
+      );
+    }
+    if (newPassword.length < 8) {
+      throw const ApiException(
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Kata sandi baru minimal 8 karakter.',
+      );
+    }
+    record.password = newPassword;
+  }
+
+  @override
+  Future<bool> updateReminderSetting({
+    required String accessToken,
+    required String deviceId,
+    required bool reminderEnabled,
+  }) async {
+    _serverNowUtc();
+    _requireAuth(accessToken, deviceId);
+    return reminderEnabled;
+  }
+
+  @override
+  Future<String> requestFaceReregister({
+    required String accessToken,
+    required String deviceId,
+    required String reason,
+  }) async {
+    _serverNowUtc();
+    _requireAuth(accessToken, deviceId);
+    if (reason.trim().length < 5) {
+      throw const ApiException(
+        statusCode: 422,
+        code: 'VALIDATION_ERROR',
+        message: 'Alasan daftar ulang minimal 5 karakter.',
+      );
+    }
+    return 'Permintaan daftar ulang wajah berhasil dikirim ke bagian akademik.';
+  }
+
+  /// Helper khusus test untuk mensimulasikan persetujuan reset wajah oleh admin.
+  void adminResetFaceForTesting(String identifier) {
+    for (final record in _usersById.values) {
+      if (record.user.identifier != identifier) continue;
+      record.faceEmbedding = null;
+      record.user = User(
+        id: record.user.id,
+        role: record.user.role,
+        identifier: record.user.identifier,
+        fullName: record.user.fullName,
+        email: record.user.email,
+        studyProgram: record.user.studyProgram,
+        activeSemester: record.user.activeSemester,
+        classGroup: record.user.classGroup,
+        boundDeviceId: record.user.boundDeviceId,
+        hasFaceProfile: false,
+        faceIsLocked: false,
+        faceEnrolledAt: null,
+      );
+      break;
+    }
+  }
+
+  @override
+  Future<List<AppNotificationItem>> getNotifications({
+    required String accessToken,
+    required String deviceId,
+  }) async {
+    final now = _serverNowUtc();
+    _requireAuth(accessToken, deviceId);
+    return <AppNotificationItem>[
+      AppNotificationItem(
+        id: 'notif_1',
+        type: 'class_started',
+        title: 'Sesi presensi dibuka',
+        body: 'Pemrograman Mobile sedang berlangsung.',
+        isRead: false,
+        createdAt: now.subtract(const Duration(minutes: 10)),
+      ),
+    ];
+  }
+
+  @override
+  Future<Uint8List> downloadLeaveAttachment({
+    required String accessToken,
+    required String deviceId,
+    required String leaveId,
+  }) async {
+    _serverNowUtc();
+    _requireAuth(accessToken, deviceId);
+    return Uint8List.fromList(List<int>.filled(64, 37));
+  }
+
   _MockSessionRecord? _latestTodaySessionForClass(String classId) {
     final matching = _sessions.values
         .where((s) => s.classId == classId && !s.id.endsWith('_p6'))
@@ -1142,7 +1251,7 @@ class _MockUserRecord {
   });
 
   User user;
-  final String password;
+  String password;
   List<double>? faceEmbedding;
 }
 

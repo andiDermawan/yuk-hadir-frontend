@@ -1,12 +1,13 @@
 import 'dart:typed_data';
 
+import '../../domain/models/app_notification.dart';
 import '../../domain/models/attendance_record.dart';
 import '../../domain/models/attendance_session.dart';
 import '../../domain/models/leave_request.dart';
 import '../../domain/models/user.dart';
 import '../models/api_models.dart';
 
-/// Kontrak REST API Hadira yang diimplementasikan oleh [MockApiService] & [RemoteApiService].
+/// Kontrak REST API YUKHADIR! yang diimplementasikan oleh [RemoteApiService].
 abstract class ApiService {
   // Autentikasi & Profil
   Future<AuthResult> login({
@@ -24,6 +25,36 @@ abstract class ApiService {
   Future<void> logout({
     required String accessToken,
     required String deviceId,
+  });
+
+  Future<void> changePassword({
+    required String accessToken,
+    required String deviceId,
+    required String currentPassword,
+    required String newPassword,
+  });
+
+  Future<bool> updateReminderSetting({
+    required String accessToken,
+    required String deviceId,
+    required bool reminderEnabled,
+  });
+
+  Future<String> requestFaceReregister({
+    required String accessToken,
+    required String deviceId,
+    required String reason,
+  });
+
+  Future<List<AppNotificationItem>> getNotifications({
+    required String accessToken,
+    required String deviceId,
+  });
+
+  Future<Uint8List> downloadLeaveAttachment({
+    required String accessToken,
+    required String deviceId,
+    required String leaveId,
   });
 
   Future<User> enrollFace({

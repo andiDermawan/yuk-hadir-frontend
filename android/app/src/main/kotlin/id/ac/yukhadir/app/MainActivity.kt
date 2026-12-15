@@ -1,4 +1,4 @@
-package com.example.yuk_hadir
+package id.ac.yukhadir.app
 
 import io.flutter.embedding.android.FlutterActivity
 

@@ -82,7 +82,6 @@ class FaceAttendanceViewModel extends ChangeNotifier {
   int get livenessTotal => _livenessTotal;
   int get remainingSeconds => _livenessEngine.remainingSecondsAt(DateTime.now());
   bool get cameraUnavailable => _cameraUnavailable;
-  bool get isMockMode => _authRepository.isMockMode;
 
   Future<void> initialize() async {
     _stage = FaceAttendanceStage.checkingPrerequisites;
@@ -204,9 +203,8 @@ class FaceAttendanceViewModel extends ChangeNotifier {
     _cameraUnavailable = true;
     _stage = FaceAttendanceStage.scanningLiveness;
     _warningMessage = reason;
-    _statusMessage = isMockMode
-        ? 'Kamera tidak tersedia. Gunakan simulasi liveness + TFLite demo di bawah.'
-        : reason;
+    _statusMessage =
+        'Kamera tidak tersedia pada perangkat ini. Pastikan izin kamera telah diberikan.';
     notifyListeners();
   }
 
@@ -270,24 +268,6 @@ class FaceAttendanceViewModel extends ChangeNotifier {
     }
   }
 
-  /// Khusus mode demo tanpa kamera: mensimulasikan wajah cocok atau wajah orang lain.
-  Future<void> simulateBiometricAttendanceForDemo({
-    required bool matchUser,
-  }) async {
-    if (!isMockMode || _stage != FaceAttendanceStage.scanningLiveness) return;
-    _stage = FaceAttendanceStage.submitting;
-    _livenessCompleted = _livenessTotal;
-    _statusMessage = 'Menjalankan simulasi Liveness & MobileFaceNet...';
-    notifyListeners();
-
-    await _stopStreamSafely();
-
-    final candidate = matchUser
-        ? _faceRecognizerService.generateDemoEmbedding(seed: 42, jitter: 0.01)
-        : _faceRecognizerService.generateDemoEmbedding(seed: 777, jitter: 0.01);
-    await _submitWithCandidateEmbedding(candidate);
-  }
-
   Future<void> _submitWithCandidateEmbedding(
     List<double> candidateEmbedding,
   ) async {
@@ -344,6 +324,33 @@ class FaceAttendanceViewModel extends ChangeNotifier {
     _errorMessage = message;
     _statusMessage = message;
     notifyListeners();
+  }
+
+  /// Menghentikan sementara stream kamera saat aplikasi ke background.
+  Future<void> pauseCamera() async {
+    await _stopStreamSafely();
+    final controller = _cameraController;
+    _cameraController = null;
+    if (controller != null) {
+      try {
+        await controller.dispose();
+      } catch (_) {}
+    }
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  /// Membuka kembali kamera depan saat aplikasi kembali aktif.
+  Future<void> resumeCamera() async {
+    if (_isDisposed ||
+        _stage != FaceAttendanceStage.scanningLiveness ||
+        _cameraUnavailable ||
+        _cameraController != null ||
+        !(Platform.isAndroid || Platform.isIOS)) {
+      return;
+    }
+    await _startFrontCamera();
   }
 
   Future<void> _stopStreamSafely() async {

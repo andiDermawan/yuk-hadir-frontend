@@ -707,6 +707,7 @@ class Preview extends StatelessWidget {
     required this.height,
     required this.iconSize,
     this.subtitle,
+    this.onTap,
   });
 
   final String icon;
@@ -714,48 +715,55 @@ class Preview extends StatelessWidget {
   final double height;
   final double iconSize;
   final String? subtitle;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) => ConstrainedBox(
         constraints: BoxConstraints(minHeight: height),
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
-          decoration: BoxDecoration(
-            color: C.mintSoft,
+        child: Material(
+          color: C.mintSoft,
+          shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: C.mint, width: 1.5),
+            side: const BorderSide(color: C.mint, width: 1.5),
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: const BoxDecoration(
-                  color: C.mint,
-                  shape: BoxShape.circle,
-                ),
-                child: Ic(
-                  icon,
-                  size: iconSize * 0.65,
-                  color: C.darkGreen,
-                  width: 1.6,
-                ),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: const BoxDecoration(
+                      color: C.mint,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Ic(
+                      icon,
+                      size: iconSize * 0.65,
+                      color: C.darkGreen,
+                      width: 1.6,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  T(
+                    label,
+                    size: 13,
+                    weight: semi,
+                    align: TextAlign.center,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(height: 2),
+                    T(subtitle!, size: 12, color: C.muted, align: TextAlign.center),
+                  ],
+                ],
               ),
-              const SizedBox(height: 10),
-              T(
-                label,
-                size: 13,
-                weight: semi,
-                align: TextAlign.center,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-              if (subtitle != null) ...[
-                const SizedBox(height: 2),
-                T(subtitle!, size: 12, color: C.muted, align: TextAlign.center),
-              ],
-            ],
+            ),
           ),
         ),
       );
@@ -1238,4 +1246,53 @@ class BottomMenu extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// Dialog konfirmasi aksi penting dengan gaya visual YUKHADIR.
+Future<bool> confirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  required String confirmLabel,
+  String cancelLabel = 'Batal',
+  Color confirmColor = C.amber,
+  Color confirmTextColor = C.ink,
+}) async {
+  final result = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => Dialog(
+      backgroundColor: C.paper,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: const BorderSide(color: C.line),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            T(title, size: 18, weight: bold),
+            const SizedBox(height: 8),
+            T(message, size: 13.5, color: C.muted),
+            const SizedBox(height: 18),
+            Btn(
+              confirmLabel,
+              () => Navigator.of(ctx).pop(true),
+              color: confirmColor,
+              textColor: confirmTextColor,
+            ),
+            const SizedBox(height: 8),
+            Btn.outline(
+              cancelLabel,
+              () => Navigator.of(ctx).pop(false),
+              border: C.line,
+              textColor: C.inkSoft,
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+  return result ?? false;
 }

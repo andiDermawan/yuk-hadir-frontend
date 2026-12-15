@@ -4,9 +4,12 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:yuk_hadir/app/service_locator.dart';
 import 'package:yuk_hadir/data/models/api_exception.dart';
 import 'package:yuk_hadir/data/models/api_models.dart';
-import 'package:yuk_hadir/data/services/mock_api_service.dart';
+import 'package:yuk_hadir/data/services/server_time_service.dart';
 import 'package:yuk_hadir/domain/models/attendance_session.dart';
 import 'package:yuk_hadir/domain/models/leave_request.dart';
+
+import '../helpers/fake_api_service.dart';
+import '../helpers/fake_location_service.dart';
 
 void main() {
   group('MockApiService Anti-Cheat & Dual-Role Flows', () {
@@ -14,8 +17,13 @@ void main() {
     late MockApiService api;
 
     setUp(() {
-      locator = ServiceLocator.create(useMockApi: true, forTesting: true);
-      api = locator.apiService as MockApiService;
+      final fakeApi = MockApiService(serverTimeService: ServerTimeService());
+      locator = ServiceLocator.create(
+        forTesting: true,
+        apiService: fakeApi,
+        locationService: FakeLocationService(),
+      );
+      api = fakeApi;
     });
 
     test(
@@ -232,5 +240,57 @@ void main() {
       expect(sitiRoster.status, AttendanceStatus.sakit);
       expect(sitiRoster.method, VerificationMethod.leaveApproved);
     });
+
+    test(
+      'Pengajuan daftar ulang wajah tidak membuka kunci sebelum reset admin, dan reset admin membersihkan cache embedding lokal',
+      () async {
+        final user = await locator.authRepository.login(
+          identifier: '220101001',
+          password: 'mahasiswa123',
+        );
+        final token = locator.authRepository.requireToken();
+        final deviceId = await locator.authRepository.requireDeviceId();
+
+        final embedding = List<double>.filled(192, 0.25);
+        final enrolled = await locator.authRepository.enrollFace(
+          centroidEmbedding: embedding,
+          sampleCount: 3,
+        );
+        expect(enrolled.hasFaceProfile, isTrue);
+        expect(enrolled.faceIsLocked, isTrue);
+        expect(
+          await locator.secureStorageService.readFaceEmbedding(user.id),
+          isNotNull,
+        );
+
+        await api.requestFaceReregister(
+          accessToken: token,
+          deviceId: deviceId,
+          reason: 'Ganti kacamata baru',
+        );
+
+        await expectLater(
+          () => api.enrollFace(
+            accessToken: token,
+            deviceId: deviceId,
+            embedding: embedding,
+            sampleCount: 3,
+          ),
+          throwsA(
+            isA<ApiException>().having((e) => e.code, 'code', 'FACE_LOCKED'),
+          ),
+        );
+
+        api.adminResetFaceForTesting('220101001');
+        final restored = await locator.authRepository.restoreSession();
+        expect(restored, isNotNull);
+        expect(restored!.hasFaceProfile, isFalse);
+        expect(locator.authRepository.cachedFaceEmbedding, isNull);
+        expect(
+          await locator.secureStorageService.readFaceEmbedding(user.id),
+          isNull,
+        );
+      },
+    );
   });
 }

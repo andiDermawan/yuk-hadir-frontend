@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:tflite_flutter/tflite_flutter.dart';
 
 import '../../app/app_config.dart';
@@ -62,17 +60,6 @@ class FaceRecognizerService {
       candidateEmbedding,
       enrolledEmbedding,
     );
-  }
-
-  /// Membuat embedding deterministik khusus simulasi demo saat perangkat tidak memiliki kamera.
-  List<double> generateDemoEmbedding({int seed = 42, double jitter = 0.02}) {
-    final rng = math.Random(seed);
-    final raw = List<double>.generate(_embeddingDimension, (i) {
-      final base = math.sin((i + 1) * 0.37 + seed * 0.11);
-      final noise = (rng.nextDouble() - 0.5) * jitter;
-      return base + noise;
-    }, growable: false);
-    return BiometricMath.l2Normalize(raw);
   }
 
   void dispose() {

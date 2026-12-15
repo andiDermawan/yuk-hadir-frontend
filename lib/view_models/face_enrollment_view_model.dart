@@ -56,7 +56,6 @@ class FaceEnrollmentViewModel extends ChangeNotifier {
   String get guidanceMessage => _guidanceMessage;
   String? get errorMessage => _errorMessage;
   bool get cameraUnavailable => _cameraUnavailable;
-  bool get isMockMode => _authRepository.isMockMode;
   User? get currentUser => _authRepository.currentUser;
 
   Future<void> initialize() async {
@@ -121,9 +120,8 @@ class FaceEnrollmentViewModel extends ChangeNotifier {
     _cameraUnavailable = true;
     _stage = EnrollmentStage.scanning;
     _errorMessage = reason;
-    _guidanceMessage = _authRepository.isMockMode
-        ? 'Kamera tidak tersedia. Kamu dapat menggunakan simulasi demo di bawah.'
-        : reason;
+    _guidanceMessage =
+        'Kamera tidak tersedia pada perangkat ini. Pastikan izin kamera telah diberikan.';
     notifyListeners();
   }
 
@@ -177,25 +175,6 @@ class FaceEnrollmentViewModel extends ChangeNotifier {
     }
   }
 
-  /// Khusus mode demo saat menjalankan aplikasi di emulator/desktop tanpa kamera.
-  Future<void> captureSimulatedSampleForDemo() async {
-    if (!isMockMode || _stage != EnrollmentStage.scanning) return;
-    final demoSeed = 42 + _capturedEmbeddings.length;
-    _capturedEmbeddings.add(
-      _faceRecognizerService.generateDemoEmbedding(
-        seed: 42,
-        jitter: 0.015 + (demoSeed % 3) * 0.005,
-      ),
-    );
-    _poseIndex++;
-    if (_capturedEmbeddings.length >= poses.length) {
-      await _submitEnrollment();
-    } else {
-      _guidanceMessage = currentPose.instruction;
-      notifyListeners();
-    }
-  }
-
   Future<void> _submitEnrollment() async {
     _stage = EnrollmentStage.uploading;
     _guidanceMessage =
@@ -226,6 +205,33 @@ class FaceEnrollmentViewModel extends ChangeNotifier {
       _errorMessage = 'Gagal menyimpan data wajah: $e';
       notifyListeners();
     }
+  }
+
+  /// Menghentikan sementara stream kamera saat aplikasi ke background.
+  Future<void> pauseCamera() async {
+    await _stopStreamSafely();
+    final controller = _cameraController;
+    _cameraController = null;
+    if (controller != null) {
+      try {
+        await controller.dispose();
+      } catch (_) {}
+    }
+    if (!_isDisposed) {
+      notifyListeners();
+    }
+  }
+
+  /// Membuka kembali kamera depan saat aplikasi kembali aktif.
+  Future<void> resumeCamera() async {
+    if (_isDisposed ||
+        _stage != EnrollmentStage.scanning ||
+        _cameraUnavailable ||
+        _cameraController != null ||
+        !(Platform.isAndroid || Platform.isIOS)) {
+      return;
+    }
+    await initialize();
   }
 
   Future<void> _stopStreamSafely() async {

@@ -172,11 +172,6 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _fillDemo(String id, String pass) {
-    _id.text = id;
-    _password.text = pass;
-  }
-
   Future<void> _login() async {
     final app = AppScope.of(context);
     final ok = await app.auth.login(
@@ -262,78 +257,6 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ],
         ),
-        if (app.auth.isMockMode) ...[
-          AppCard(
-            color: C.mintSoft,
-            border: C.mint,
-            padding: 12,
-            gap: 6,
-            divided: true,
-            [
-              const Row(
-                children: [
-                  Expanded(
-                    child: T('Akun uji coba (mode demo)', size: 12.5, weight: bold),
-                  ),
-                  Pill('Ketuk untuk isi', C.mint, null, C.darkGreen),
-                ],
-              ),
-              InfoRow(
-                'user',
-                'Budi Santoso (Daftar wajah)',
-                sub: '220101001 · mahasiswa123',
-                badgeBg: C.white,
-                trailing: const Pill('Isi', C.yellow),
-                onTap: () => _fillDemo('220101001', 'mahasiswa123'),
-              ),
-              InfoRow(
-                'face',
-                'Siti Rahma (Siap presensi)',
-                sub: '220101002 · mahasiswa123',
-                badgeBg: C.white,
-                trailing: const Pill('Isi', C.yellow),
-                onTap: () => _fillDemo('220101002', 'mahasiswa123'),
-              ),
-              InfoRow(
-                'cal',
-                'Dr. Hendra (Dosen)',
-                sub: '0412088901 · dosen123',
-                badgeBg: C.white,
-                trailing: const Pill('Isi', C.yellow),
-                onTap: () => _fillDemo('0412088901', 'dosen123'),
-              ),
-            ],
-          ),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Expanded(
-                child: TextLink(
-                  'Reset ikatan perangkat demo',
-                  () {
-                    app.auth.resetDemoBindings();
-                    toast(
-                      context,
-                      app.auth.infoMessage ?? 'Ikatan perangkat direset.',
-                    );
-                  },
-                  size: 12,
-                  height: 36,
-                ),
-              ),
-            ],
-          ),
-        ],
-        TextLink(
-          'Contoh: HP tidak dikenali',
-          () {
-            app.deviceRejectedMessage = null;
-            go(context, 'DeviceDitolak');
-          },
-          size: 12.5,
-          height: 36,
-          color: C.muted,
-        ),
       ]),
     );
   }
@@ -346,15 +269,32 @@ class PermissionScreen extends StatefulWidget {
   State<PermissionScreen> createState() => _PermissionScreenState();
 }
 
-class _PermissionScreenState extends State<PermissionScreen> {
+class _PermissionScreenState extends State<PermissionScreen>
+    with WidgetsBindingObserver {
   bool _cameraGranted = false;
   bool _locationGranted = false;
+  bool _cameraPermanentlyDenied = false;
+  bool _locationPermanentlyDenied = false;
   bool _requesting = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _checkStatuses();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkStatuses();
+    }
   }
 
   Future<void> _checkStatuses() async {
@@ -363,6 +303,8 @@ class _PermissionScreenState extends State<PermissionScreen> {
         setState(() {
           _cameraGranted = true;
           _locationGranted = true;
+          _cameraPermanentlyDenied = false;
+          _locationPermanentlyDenied = false;
         });
       }
       return;
@@ -374,6 +316,8 @@ class _PermissionScreenState extends State<PermissionScreen> {
       setState(() {
         _cameraGranted = cam.isGranted;
         _locationGranted = loc.isGranted;
+        _cameraPermanentlyDenied = cam.isPermanentlyDenied;
+        _locationPermanentlyDenied = loc.isPermanentlyDenied;
       });
     } on MissingPluginException {
       // Lingkungan test / desktop non-mobile.
@@ -384,14 +328,20 @@ class _PermissionScreenState extends State<PermissionScreen> {
     setState(() => _requesting = true);
     var camGranted = true;
     var locGranted = true;
+    var camPermDenied = false;
+    var locPermDenied = false;
     if (Platform.isAndroid || Platform.isIOS) {
       try {
         final results = await [
           Permission.camera,
           Permission.locationWhenInUse,
         ].request();
-        camGranted = results[Permission.camera]?.isGranted ?? false;
-        locGranted = results[Permission.locationWhenInUse]?.isGranted ?? false;
+        final camStatus = results[Permission.camera];
+        final locStatus = results[Permission.locationWhenInUse];
+        camGranted = camStatus?.isGranted ?? false;
+        locGranted = locStatus?.isGranted ?? false;
+        camPermDenied = camStatus?.isPermanentlyDenied ?? false;
+        locPermDenied = locStatus?.isPermanentlyDenied ?? false;
       } on MissingPluginException {
         camGranted = true;
         locGranted = true;
@@ -402,16 +352,22 @@ class _PermissionScreenState extends State<PermissionScreen> {
     setState(() {
       _cameraGranted = camGranted;
       _locationGranted = locGranted;
+      _cameraPermanentlyDenied = camPermDenied;
+      _locationPermanentlyDenied = locPermDenied;
       _requesting = false;
     });
 
-    final user = AppScope.of(context).auth.currentUser;
     if (!camGranted || !locGranted) {
       toast(
         context,
-        'Izin kamera dan lokasi dibutuhkan saat pemindaian berlangsung.',
+        camPermDenied || locPermDenied
+            ? 'Izin ditolak permanen. Buka Pengaturan HP untuk mengaktifkan Kamera & Lokasi.'
+            : 'Izin kamera dan lokasi wajib diizinkan sebelum melanjutkan.',
       );
+      if (Platform.isAndroid || Platform.isIOS) return;
     }
+
+    final user = AppScope.of(context).auth.currentUser;
     if (user != null && user.hasFaceProfile) {
       go(context, 'Beranda');
     } else {
@@ -424,6 +380,8 @@ class _PermissionScreenState extends State<PermissionScreen> {
     final user = AppScope.of(context).auth.currentUser;
     final backRoute =
         (user != null && user.hasFaceProfile) ? 'Pengaturan' : 'Login';
+    final hasPermanentDenial =
+        _cameraPermanentlyDenied || _locationPermanentlyDenied;
     return Screen(title: 'Izin akses', back: backRoute, children: [
       const Circle(
         'shield',
@@ -468,16 +426,30 @@ class _PermissionScreenState extends State<PermissionScreen> {
           ),
         ],
       ),
-      const NoticeBanner(
-        'Kamera & GPS tidak direkam di latar belakang dan hanya aktif saat kamu melakukan presensi.',
-        icon: 'lock',
-        color: C.mintSoft,
-        border: C.mint,
-        iconColor: C.darkGreen,
+      NoticeBanner(
+        hasPermanentDenial
+            ? 'Sebagian izin ditolak permanen. Aktifkan izin Kamera & Lokasi lewat Pengaturan HP.'
+            : 'Kamera & GPS tidak direkam di latar belakang dan hanya aktif saat kamu melakukan presensi.',
+        icon: hasPermanentDenial ? 'info' : 'lock',
+        color: hasPermanentDenial ? C.badSoft : C.mintSoft,
+        border: hasPermanentDenial ? C.bad : C.mint,
+        iconColor: hasPermanentDenial ? C.red : C.darkGreen,
       ),
       gapFill,
+      if (hasPermanentDenial)
+        Btn.outline(
+          'Buka Pengaturan HP',
+          () => openAppSettings(),
+          border: C.orange,
+          textColor: C.red,
+          icon: 'gear',
+        ),
       Btn(
-        _requesting ? 'Meminta izin...' : 'Izinkan akses',
+        _requesting
+            ? 'Meminta izin...'
+            : (_cameraGranted && _locationGranted
+                ? 'Lanjutkan'
+                : 'Izinkan akses'),
         _requesting ? null : _requestPermissions,
         isLoading: _requesting,
         icon: 'shield',
@@ -589,9 +561,26 @@ class FaceScanScreen extends StatefulWidget {
   State<FaceScanScreen> createState() => _FaceScanScreenState();
 }
 
-class _FaceScanScreenState extends State<FaceScanScreen> {
+class _FaceScanScreenState extends State<FaceScanScreen>
+    with WidgetsBindingObserver {
   FaceEnrollmentViewModel? _vm;
   bool _navigated = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      _vm?.pauseCamera();
+    } else if (state == AppLifecycleState.resumed) {
+      _vm?.resumeCamera();
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -625,6 +614,7 @@ class _FaceScanScreenState extends State<FaceScanScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _vm?.removeListener(_onVmChanged);
     _vm?.dispose();
     super.dispose();
@@ -655,41 +645,36 @@ class _FaceScanScreenState extends State<FaceScanScreen> {
             ? vm.stabilityProgress
             : vm.capturedSampleCount / vm.poses.length;
 
-        return Screen(title: 'Pendaftaran wajah', back: 'PanduanWajah', children: [
-          Expanded(
-            child: Camera(
-              vm.guidanceMessage,
-              '${vm.currentPose.title} · Sampel ${vm.capturedSampleCount}/${vm.poses.length}',
-              ring: vm.stabilityProgress > 0 ? C.green : C.amber,
-              controller: vm.cameraController,
-              progressValue: poseProgress,
-              warning: vm.cameraUnavailable ? vm.errorMessage : null,
-              isBusy: isUploading,
-            ),
-          ),
-          if (isError) ...[
-            NoticeBanner(
-              vm.errorMessage ?? 'Pendaftaran wajah gagal.',
-              icon: 'info',
-              color: C.badSoft,
-              border: C.bad,
-              iconColor: C.red,
-            ),
-            Btn('Coba lagi', () => vm.initialize(), icon: 'cam'),
-          ] else if (vm.isMockMode && vm.stage == EnrollmentStage.scanning) ...[
-            if (vm.cameraUnavailable)
-              Btn(
-                'Uji coba: rekam sampel ${vm.capturedSampleCount + 1}/3',
-                () => vm.captureSimulatedSampleForDemo(),
-                icon: 'cam',
-              )
-            else
-              TextLink(
-                'Uji coba tanpa wajah: rekam sampel ${vm.capturedSampleCount + 1}/3',
-                () => vm.captureSimulatedSampleForDemo(),
+        return PopScope(
+          canPop: !isUploading,
+          child: Screen(
+            title: 'Pendaftaran wajah',
+            back: isUploading ? null : 'PanduanWajah',
+            children: [
+              Expanded(
+                child: Camera(
+                  vm.guidanceMessage,
+                  '${vm.currentPose.title} · Sampel ${vm.capturedSampleCount}/${vm.poses.length}',
+                  ring: vm.stabilityProgress > 0 ? C.green : C.amber,
+                  controller: vm.cameraController,
+                  progressValue: poseProgress,
+                  warning: vm.cameraUnavailable ? vm.errorMessage : null,
+                  isBusy: isUploading,
+                ),
               ),
-          ],
-        ]);
+              if (isError) ...[
+                NoticeBanner(
+                  vm.errorMessage ?? 'Pendaftaran wajah gagal.',
+                  icon: 'info',
+                  color: C.badSoft,
+                  border: C.bad,
+                  iconColor: C.red,
+                ),
+                Btn('Coba lagi', () => vm.initialize(), icon: 'cam'),
+              ],
+            ],
+          ),
+        );
       },
     );
   }
@@ -760,12 +745,6 @@ class DeviceRejectedScreen extends StatelessWidget {
         iconColor: C.red,
       ),
       gapFill,
-      if (app.auth.isMockMode)
-        TextLink('Reset ikatan perangkat (uji coba)', () {
-          app.auth.resetDemoBindings();
-          toast(context, app.auth.infoMessage ?? 'Ikatan perangkat direset.');
-          go(context, 'Login');
-        }),
       Btn('Kembali ke Login', () => go(context, 'Login')),
     ]);
   }

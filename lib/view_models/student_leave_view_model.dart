@@ -153,17 +153,6 @@ class StudentLeaveViewModel extends ChangeNotifier {
     }
   }
 
-  /// Memasang lampiran contoh khusus mode demo jika pengujian dilakukan tanpa berkas lokal.
-  void attachSamplePdfForDemo() {
-    _attachment = SelectedAttachment(
-      fileName: 'surat_keterangan_dokter.pdf',
-      mimeType: 'application/pdf',
-      bytes: Uint8List.fromList(List<int>.filled(1024, 37)),
-    );
-    _errorMessage = null;
-    notifyListeners();
-  }
-
   Future<bool> submit(String reason) async {
     final sessionId = _selectedSessionId;
     final file = _attachment;

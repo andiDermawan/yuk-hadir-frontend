@@ -4,7 +4,6 @@ import '../../domain/models/user.dart';
 import '../models/api_models.dart';
 import '../services/api_service.dart';
 import '../services/device_security_service.dart';
-import '../services/mock_api_service.dart';
 import '../services/secure_storage_service.dart';
 
 /// Repository autentikasi, sinkronisasi profil API, Device Binding, & penyimpanan wajah terenkripsi.
@@ -29,9 +28,6 @@ class AuthRepository {
   List<CampusLocation> get campusLocations => _campusLocations;
   List<double>? get cachedFaceEmbedding => _cachedFaceEmbedding;
   bool get isAuthenticated => _currentUser != null && _accessToken != null;
-
-  /// Mengembalikan `true` jika berjalan dengan MockApiService (mode demo).
-  bool get isMockMode => _apiService is MockApiService;
 
   String requireToken() {
     final token = _accessToken;
@@ -66,17 +62,7 @@ class AuthRepository {
       _accessToken = token;
       _currentUser = profile.user;
       _campusLocations = profile.campusLocations;
-      if (profile.faceEmbedding != null) {
-        _cachedFaceEmbedding = profile.faceEmbedding;
-        await _secureStorage.saveFaceEmbedding(
-          profile.user.id,
-          profile.faceEmbedding!,
-        );
-      } else {
-        _cachedFaceEmbedding = await _secureStorage.readFaceEmbedding(
-          profile.user.id,
-        );
-      }
+      await _syncFaceEmbeddingCache(profile.user, profile.faceEmbedding);
       return _currentUser;
     } catch (_) {
       await _secureStorage.deleteAccessToken();
@@ -103,18 +89,7 @@ class AuthRepository {
     _currentUser = result.user;
     _campusLocations = result.campusLocations;
     await _secureStorage.saveAccessToken(result.accessToken);
-
-    if (result.faceEmbedding != null) {
-      _cachedFaceEmbedding = result.faceEmbedding;
-      await _secureStorage.saveFaceEmbedding(
-        result.user.id,
-        result.faceEmbedding!,
-      );
-    } else {
-      _cachedFaceEmbedding = await _secureStorage.readFaceEmbedding(
-        result.user.id,
-      );
-    }
+    await _syncFaceEmbeddingCache(result.user, result.faceEmbedding);
 
     return result.user;
   }
@@ -147,27 +122,30 @@ class AuthRepository {
     );
     _currentUser = profile.user;
     _campusLocations = profile.campusLocations;
-    if (profile.faceEmbedding != null) {
-      _cachedFaceEmbedding = profile.faceEmbedding;
-      await _secureStorage.saveFaceEmbedding(
-        profile.user.id,
-        profile.faceEmbedding!,
-      );
-    }
+    await _syncFaceEmbeddingCache(profile.user, profile.faceEmbedding);
     return profile;
   }
 
-  /// Reset ikatan perangkat khusus mode demo agar penguji dapat mencoba ganti akun di 1 HP.
-  void resetDemoBindings() {
-    final api = _apiService;
-    if (api is MockApiService) {
-      api.resetDemoDeviceBindings();
+  Future<void> _syncFaceEmbeddingCache(
+    User user,
+    List<double>? serverEmbedding,
+  ) async {
+    if (!user.hasFaceProfile) {
+      _cachedFaceEmbedding = null;
+      await _secureStorage.deleteFaceEmbedding(user.id);
+      return;
+    }
+    if (serverEmbedding != null) {
+      _cachedFaceEmbedding = serverEmbedding;
+      await _secureStorage.saveFaceEmbedding(user.id, serverEmbedding);
+    } else {
+      _cachedFaceEmbedding = await _secureStorage.readFaceEmbedding(user.id);
     }
   }
 
-  Future<void> logout() async {
+  Future<void> logout({bool revokeRemote = true}) async {
     final token = _accessToken;
-    if (token != null) {
+    if (revokeRemote && token != null) {
       try {
         final deviceId = await requireDeviceId();
         await _apiService.logout(accessToken: token, deviceId: deviceId);

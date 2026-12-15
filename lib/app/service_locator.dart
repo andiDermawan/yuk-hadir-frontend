@@ -6,11 +6,9 @@ import '../data/services/device_security_service.dart';
 import '../data/services/face_detector_service.dart';
 import '../data/services/face_recognizer_service.dart';
 import '../data/services/location_service.dart';
-import '../data/services/mock_api_service.dart';
 import '../data/services/remote_api_service.dart';
 import '../data/services/secure_storage_service.dart';
 import '../data/services/server_time_service.dart';
-import 'app_config.dart';
 
 /// Container Dependency Injection sederhana untuk menyatukan Service & Repository.
 class ServiceLocator {
@@ -36,9 +34,12 @@ class ServiceLocator {
   final AttendanceRepository attendanceRepository;
   final LeaveRepository leaveRepository;
 
-  /// Membuat instance [ServiceLocator] standar aplikasi atau versi in-memory untuk testing.
-  factory ServiceLocator.create({bool? useMockApi, bool forTesting = false}) {
-    final mockEnabled = useMockApi ?? (forTesting ? true : AppConfig.useMockApi);
+  /// Membuat instance [ServiceLocator] aplikasi (dengan opsi injeksi dependency untuk testing).
+  factory ServiceLocator.create({
+    bool forTesting = false,
+    ApiService? apiService,
+    LocationService? locationService,
+  }) {
     final serverTime = ServerTimeService();
     final secureStorage = forTesting
         ? InMemorySecureStorageService()
@@ -47,23 +48,22 @@ class ServiceLocator {
       secureStorage: secureStorage,
       skipPlatformChecks: forTesting,
     );
-    final locationService = LocationService(allowSimulation: mockEnabled);
+    final resolvedLocationService = locationService ?? LocationService();
     final faceRecognizer = FaceRecognizerService(skipAssetLoad: forTesting);
-    final ApiService apiService = mockEnabled
-        ? MockApiService(serverTimeService: serverTime)
-        : RemoteApiService(serverTimeService: serverTime);
+    final ApiService resolvedApiService =
+        apiService ?? RemoteApiService(serverTimeService: serverTime);
 
     final authRepo = AuthRepository(
-      apiService: apiService,
+      apiService: resolvedApiService,
       secureStorage: secureStorage,
       deviceSecurityService: deviceSecurity,
     );
     final attendanceRepo = AttendanceRepository(
-      apiService: apiService,
+      apiService: resolvedApiService,
       authRepository: authRepo,
     );
     final leaveRepo = LeaveRepository(
-      apiService: apiService,
+      apiService: resolvedApiService,
       authRepository: authRepo,
     );
 
@@ -71,9 +71,9 @@ class ServiceLocator {
       serverTimeService: serverTime,
       secureStorageService: secureStorage,
       deviceSecurityService: deviceSecurity,
-      locationService: locationService,
+      locationService: resolvedLocationService,
       faceRecognizerService: faceRecognizer,
-      apiService: apiService,
+      apiService: resolvedApiService,
       authRepository: authRepo,
       attendanceRepository: attendanceRepo,
       leaveRepository: leaveRepo,

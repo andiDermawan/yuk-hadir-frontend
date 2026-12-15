@@ -14,16 +14,13 @@ class AuthViewModel extends ChangeNotifier {
   bool _isLoading = false;
   String? _errorMessage;
   String? _errorCode;
-  String? _infoMessage;
 
   bool get isInitializing => _isInitializing;
   bool get isLoading => _isLoading;
   String? get errorMessage => _errorMessage;
   String? get errorCode => _errorCode;
-  String? get infoMessage => _infoMessage;
   User? get currentUser => _authRepository.currentUser;
   bool get isAuthenticated => _authRepository.isAuthenticated;
-  bool get isMockMode => _authRepository.isMockMode;
 
   Future<void> initialize() async {
     _isInitializing = true;
@@ -44,7 +41,6 @@ class AuthViewModel extends ChangeNotifier {
     if (trimmedId.isEmpty || password.isEmpty) {
       _errorMessage = 'NIM/NIDN dan kata sandi wajib diisi.';
       _errorCode = 'VALIDATION_ERROR';
-      _infoMessage = null;
       notifyListeners();
       return false;
     }
@@ -52,7 +48,6 @@ class AuthViewModel extends ChangeNotifier {
     _isLoading = true;
     _errorMessage = null;
     _errorCode = null;
-    _infoMessage = null;
     notifyListeners();
 
     try {
@@ -77,19 +72,10 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  void resetDemoBindings() {
-    _authRepository.resetDemoBindings();
-    _errorMessage = null;
-    _errorCode = null;
-    _infoMessage = 'Ikatan perangkat demo direset. Sekarang kamu bisa mencoba login akun mahasiswa lain.';
-    notifyListeners();
-  }
-
   Future<void> logout() async {
     await _authRepository.logout();
     _errorMessage = null;
     _errorCode = null;
-    _infoMessage = null;
     notifyListeners();
   }
 }

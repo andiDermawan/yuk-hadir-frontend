@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../app/app_state.dart';
 import '../app/formatters.dart';
-import '../data/services/location_service.dart';
+import '../data/models/api_exception.dart';
 import '../domain/models/attendance_session.dart';
 import '../ui.dart';
 
@@ -375,24 +375,6 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
             ),
-            if (app.studentDashboard.isMockMode && app.auth.isAuthenticated)
-              AppCard(
-                color: C.paper,
-                border: C.line,
-                padding: 12,
-                [
-                  Select(
-                    'Simulasi lokasi (uji coba)',
-                    SimulationLocationMode.values.map((e) => e.label).toList(),
-                    value: app.studentDashboard.simulationMode.label,
-                    onChanged: (label) {
-                      final mode = SimulationLocationMode.values
-                          .firstWhere((e) => e.label == label);
-                      app.studentDashboard.setSimulationMode(mode);
-                    },
-                  ),
-                ],
-              ),
             SectionHeader(
               'Berikutnya hari ini',
               trailing: remainingClasses.isNotEmpty
@@ -419,90 +401,148 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 }
 
-class NotificationScreen extends StatelessWidget {
+class NotificationScreen extends StatefulWidget {
   const NotificationScreen({super.key});
+
+  @override
+  State<NotificationScreen> createState() => _NotificationScreenState();
+}
+
+class _NotificationScreenState extends State<NotificationScreen> {
+  bool _loaded = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_loaded) {
+      _loaded = true;
+      final app = AppScope.of(context);
+      if (app.auth.isAuthenticated && app.notifications.isEmpty) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) app.loadNotifications();
+        });
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final openClasses = app.studentDashboard.classes
-        .where((c) => c.sessionStatus == SessionStatus.open)
-        .toList();
-    final recentRecords = app.studentHistory.records.take(3).toList();
-    final leaves = app.studentLeave.leaves.take(2).toList();
-    final isEmpty =
-        openClasses.isEmpty && recentRecords.isEmpty && leaves.isEmpty;
+    return ListenableBuilder(
+      listenable: Listenable.merge([app, app.studentDashboard]),
+      builder: (context, _) {
+        final openClasses = app.studentDashboard.classes
+            .where((c) => c.sessionStatus == SessionStatus.open)
+            .toList();
+        final serverItems = app.notifications;
+        final recentRecords = app.studentHistory.records.take(3).toList();
+        final leaves = app.studentLeave.leaves.take(2).toList();
+        final showFallbackHistory = serverItems.isEmpty;
+        final isEmpty = openClasses.isEmpty &&
+            serverItems.isEmpty &&
+            recentRecords.isEmpty &&
+            leaves.isEmpty;
 
-    return Screen(title: 'Notifikasi', back: 'Beranda', children: [
-      if (openClasses.isNotEmpty) ...[
-        const SectionHeader('Perlu tindakan'),
-        for (final cls in openClasses)
-          AppCard(
-            color: C.amberSoft,
-            border: C.yellow,
-            onTap: () {
-              app.selectedClass = cls;
-              go(context, 'Presensi');
-            },
-            [
-              InfoRow(
-                'clock',
-                'Sesi presensi dibuka',
-                sub: '${cls.courseName} · ${cls.scheduleTimeLabel}',
-                iconColor: C.red,
-                badgeBg: C.white,
-                trailing: const Pill('Presensi', C.amber),
-              ),
+        return Screen(
+          title: 'Notifikasi',
+          back: 'Beranda',
+          onRefresh: app.auth.isAuthenticated
+              ? () => app.loadNotifications()
+              : null,
+          children: [
+            if (openClasses.isNotEmpty) ...[
+              const SectionHeader('Perlu tindakan'),
+              for (final cls in openClasses)
+                AppCard(
+                  color: C.amberSoft,
+                  border: C.yellow,
+                  onTap: () {
+                    app.selectedClass = cls;
+                    go(context, 'Presensi');
+                  },
+                  [
+                    InfoRow(
+                      'clock',
+                      'Sesi presensi dibuka',
+                      sub: '${cls.courseName} · ${cls.scheduleTimeLabel}',
+                      iconColor: C.red,
+                      badgeBg: C.white,
+                      trailing: const Pill('Presensi', C.amber),
+                    ),
+                  ],
+                ),
             ],
-          ),
-      ],
-      if (recentRecords.isNotEmpty || leaves.isNotEmpty) ...[
-        const SectionHeader('Aktivitas terbaru'),
-        for (final rec in recentRecords)
-          AppCard(
-            onTap: () {
-              app.selectedRecord = rec;
-              go(context, 'DetailRiwayat');
-            },
-            [
-              InfoRow(
-                'check',
-                'Presensi ${rec.status.displayName.toLowerCase()}',
-                sub:
-                    '${rec.courseName}, ${AppFmt.shortDateTime(rec.recordedAt)}',
-                iconColor: C.darkGreen,
-                badgeBg: C.mintSoft,
-                trailing: chevron,
-              ),
+            if (serverItems.isNotEmpty) ...[
+              const SectionHeader('Notifikasi server'),
+              for (final item in serverItems)
+                AppCard([
+                  InfoRow(
+                    item.type.contains('leave') ? 'doc' : 'bell',
+                    item.title,
+                    sub:
+                        '${item.body} · ${AppFmt.shortDateTime(item.createdAt)}',
+                    iconColor: C.darkGreen,
+                    badgeBg: C.mintSoft,
+                  ),
+                ]),
+            ] else if (showFallbackHistory &&
+                (recentRecords.isNotEmpty || leaves.isNotEmpty)) ...[
+              const SectionHeader('Aktivitas terbaru'),
+              for (final rec in recentRecords)
+                AppCard(
+                  onTap: () {
+                    app.selectedRecord = rec;
+                    go(context, 'DetailRiwayat');
+                  },
+                  [
+                    InfoRow(
+                      'check',
+                      'Presensi ${rec.status.displayName.toLowerCase()}',
+                      sub:
+                          '${rec.courseName}, ${AppFmt.shortDateTime(rec.recordedAt)}',
+                      iconColor: C.darkGreen,
+                      badgeBg: C.mintSoft,
+                      trailing: chevron,
+                    ),
+                  ],
+                ),
+              for (final lv in leaves)
+                AppCard([
+                  InfoRow(
+                    'doc',
+                    'Surat ${lv.leaveType.displayName}',
+                    sub: '${lv.courseName} · ${lv.status.displayName}',
+                    iconColor: C.inkSoft,
+                    badgeBg: C.amberSoft,
+                  ),
+                ]),
             ],
-          ),
-        for (final lv in leaves)
-          AppCard([
-            InfoRow(
-              'doc',
-              'Surat ${lv.leaveType.displayName}',
-              sub: '${lv.courseName} · ${lv.status.displayName}',
-              iconColor: C.inkSoft,
-              badgeBg: C.amberSoft,
-            ),
-          ]),
-      ],
-      if (isEmpty)
-        const AppCard([
-          InfoRow(
-            'bell',
-            'Belum ada notifikasi baru',
-            sub: 'Info sesi kelas dan status presensi akan muncul di sini',
-            iconColor: C.muted,
-            badgeBg: C.mintSoft,
-          ),
-        ]),
-    ]);
+            if (isEmpty)
+              const AppCard([
+                InfoRow(
+                  'bell',
+                  'Belum ada notifikasi baru',
+                  sub: 'Info sesi kelas dan status presensi akan muncul di sini',
+                  iconColor: C.muted,
+                  badgeBg: C.mintSoft,
+                ),
+              ]),
+          ],
+        );
+      },
+    );
   }
 }
 
-class ScheduleScreen extends StatelessWidget {
+class ScheduleScreen extends StatefulWidget {
   const ScheduleScreen({super.key});
+
+  @override
+  State<ScheduleScreen> createState() => _ScheduleScreenState();
+}
+
+class _ScheduleScreenState extends State<ScheduleScreen> {
+  String? _selectedDay;
 
   Widget _course(BuildContext context, TodayClassSchedule cls) {
     final Color pillColor;
@@ -559,6 +599,9 @@ class ScheduleScreen extends StatelessWidget {
     final app = AppScope.of(context);
     final now = app.studentDashboard.serverNow;
     final todayShort = AppFmt.shortWeekday(now);
+    final defaultDay =
+        (todayShort == 'Sab' || todayShort == 'Min') ? 'Sen' : todayShort;
+    final activeDay = _selectedDay ?? defaultDay;
     final monday = now.toLocal().subtract(
           Duration(days: (now.toLocal().weekday - 1).clamp(0, 6)),
         );
@@ -574,6 +617,7 @@ class ScheduleScreen extends StatelessWidget {
       listenable: app.studentDashboard,
       builder: (context, _) {
         final classes = app.studentDashboard.classes;
+        final isTodaySelected = activeDay == defaultDay;
         return Screen(
           title: 'Jadwal kuliah',
           nav: const BottomMenu.student('Jadwal'),
@@ -584,18 +628,11 @@ class ScheduleScreen extends StatelessWidget {
                 for (final d in weekDays)
                   Expanded(
                     child: AppCard(
-                      color: d.$1 == todayShort ||
-                              (todayShort == 'Sab' || todayShort == 'Min') &&
-                                  d.$1 == 'Sen'
-                          ? C.amber
-                          : C.white,
-                      border: d.$1 == todayShort ||
-                              (todayShort == 'Sab' || todayShort == 'Min') &&
-                                  d.$1 == 'Sen'
-                          ? C.amber
-                          : C.line,
+                      color: d.$1 == activeDay ? C.amber : C.white,
+                      border: d.$1 == activeDay ? C.amber : C.line,
                       padding: 10,
                       gap: 2,
+                      onTap: () => setState(() => _selectedDay = d.$1),
                       [
                         T(
                           d.$1,
@@ -611,13 +648,23 @@ class ScheduleScreen extends StatelessWidget {
               ], 8),
             ),
             SectionHeader(
-              AppFmt.fullDate(now),
-              trailing: classes.isNotEmpty
+              isTodaySelected ? AppFmt.fullDate(now) : 'Hari $activeDay',
+              trailing: isTodaySelected && classes.isNotEmpty
                   ? Pill('${classes.length} mata kuliah', C.mintSoft, null,
                       C.darkGreen)
                   : null,
             ),
-            if (classes.isEmpty)
+            if (!isTodaySelected)
+              const AppCard([
+                InfoRow(
+                  'cal',
+                  'Menampilkan jadwal hari aktif',
+                  sub: 'Pilih hari ini untuk melihat daftar sesi presensi aktif',
+                  iconColor: C.muted,
+                  badgeBg: C.paper,
+                ),
+              ])
+            else if (classes.isEmpty)
               const AppCard([
                 InfoRow(
                   'cal',
@@ -879,7 +926,234 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  bool _reminder = true;
+  bool _loadedPrefs = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_loadedPrefs) {
+      _loadedPrefs = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) AppScope.of(context).loadReminderPreference();
+      });
+    }
+  }
+
+  Future<void> _showChangePasswordDialog() async {
+    final app = AppScope.of(context);
+    if (!app.auth.isAuthenticated) {
+      toast(context, 'Masuk akun terlebih dahulu.');
+      return;
+    }
+    final currentCtrl = TextEditingController();
+    final nextCtrl = TextEditingController();
+    final confirmCtrl = TextEditingController();
+    var submitting = false;
+    String? error;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Dialog(
+          backgroundColor: C.paper,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: C.line),
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const T('Ubah kata sandi', size: 18, weight: bold),
+                const SizedBox(height: 12),
+                Field('Kata sandi saat ini', 'Masukkan kata sandi lama',
+                    controller: currentCtrl, password: true),
+                const SizedBox(height: 10),
+                Field('Kata sandi baru', 'Minimal 8 karakter',
+                    controller: nextCtrl, password: true),
+                const SizedBox(height: 10),
+                Field('Konfirmasi kata sandi', 'Ulangi kata sandi baru',
+                    controller: confirmCtrl, password: true),
+                if (error != null) ...[
+                  const SizedBox(height: 10),
+                  T(error!, size: 12.5, color: C.red, weight: semi),
+                ],
+                const SizedBox(height: 16),
+                Btn(
+                  submitting ? 'Menyimpan...' : 'Simpan kata sandi',
+                  submitting
+                      ? null
+                      : () async {
+                          if (currentCtrl.text.isEmpty ||
+                              nextCtrl.text.length < 8) {
+                            setDialogState(() => error =
+                                'Kata sandi baru minimal 8 karakter.');
+                            return;
+                          }
+                          if (nextCtrl.text != confirmCtrl.text) {
+                            setDialogState(() => error =
+                                'Konfirmasi kata sandi tidak cocok.');
+                            return;
+                          }
+                          setDialogState(() {
+                            submitting = true;
+                            error = null;
+                          });
+                          try {
+                            await app.changePassword(
+                              currentPassword: currentCtrl.text,
+                              newPassword: nextCtrl.text,
+                            );
+                            if (ctx.mounted) Navigator.of(ctx).pop();
+                            if (mounted) {
+                              toast(context, 'Kata sandi berhasil diperbarui.');
+                            }
+                          } on ApiException catch (e) {
+                            setDialogState(() {
+                              submitting = false;
+                              error = e.message;
+                            });
+                          } catch (e) {
+                            setDialogState(() {
+                              submitting = false;
+                              error = 'Gagal mengubah kata sandi: $e';
+                            });
+                          }
+                        },
+                  isLoading: submitting,
+                ),
+                const SizedBox(height: 8),
+                Btn.outline('Batal', () => Navigator.of(ctx).pop(),
+                    border: C.line, textColor: C.inkSoft),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    currentCtrl.dispose();
+    nextCtrl.dispose();
+    confirmCtrl.dispose();
+  }
+
+  Future<void> _showFaceReregisterDialog() async {
+    final app = AppScope.of(context);
+    if (!app.auth.isAuthenticated) {
+      go(context, 'PanduanWajah');
+      return;
+    }
+    final user = app.auth.currentUser;
+    if (user == null || !user.faceIsLocked) {
+      go(context, 'PanduanWajah');
+      return;
+    }
+    final reasonCtrl = TextEditingController();
+    var submitting = false;
+    String? error;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => Dialog(
+          backgroundColor: C.paper,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: C.line),
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const T('Ajukan daftar ulang wajah', size: 18, weight: bold),
+                const SizedBox(height: 6),
+                const T(
+                  'Profil wajah terkunci demi keamanan. Ajukan reset ke bagian akademik dengan alasan yang jelas.',
+                  size: 13,
+                  color: C.muted,
+                ),
+                const SizedBox(height: 12),
+                Field('Alasan', 'Contoh: perubahan penampilan atau ganti HP',
+                    controller: reasonCtrl, lines: 3),
+                if (error != null) ...[
+                  const SizedBox(height: 10),
+                  T(error!, size: 12.5, color: C.red, weight: semi),
+                ],
+                const SizedBox(height: 16),
+                Btn(
+                  submitting ? 'Mengirim...' : 'Kirim pengajuan',
+                  submitting
+                      ? null
+                      : () async {
+                          final reason = reasonCtrl.text.trim();
+                          if (reason.length < 5) {
+                            setDialogState(() => error =
+                                'Tuliskan alasan minimal 5 karakter.');
+                            return;
+                          }
+                          setDialogState(() {
+                            submitting = true;
+                            error = null;
+                          });
+                          try {
+                            final msg = await app.requestFaceReregister(reason);
+                            if (ctx.mounted) Navigator.of(ctx).pop();
+                            if (mounted) toast(context, msg);
+                          } on ApiException catch (e) {
+                            setDialogState(() {
+                              submitting = false;
+                              error = e.message;
+                            });
+                          } catch (e) {
+                            setDialogState(() {
+                              submitting = false;
+                              error = 'Gagal mengirim pengajuan: $e';
+                            });
+                          }
+                        },
+                  isLoading: submitting,
+                ),
+                const SizedBox(height: 8),
+                Btn.outline('Batal', () => Navigator.of(ctx).pop(),
+                    border: C.line, textColor: C.inkSoft),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    reasonCtrl.dispose();
+  }
+
+  Future<void> _showInfoDialog(String title, String content) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: C.paper,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: const BorderSide(color: C.line),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              T(title, size: 18, weight: bold),
+              const SizedBox(height: 10),
+              T(content, size: 13.5, color: C.muted),
+              const SizedBox(height: 16),
+              Btn('Mengerti', () => Navigator.of(ctx).pop()),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _menuRow(
     String icon,
@@ -903,80 +1177,93 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    return Screen(title: 'Pengaturan', back: 'Profil', gap: 12, children: [
-      const SectionHeader('Preferensi'),
-      AppCard(
-        padding: 12,
-        [
-          InfoRow(
-            'bell',
-            'Pengingat kelas',
-            sub: '15 menit sebelum mulai',
-            iconColor: C.darkGreen,
-            badgeBg: C.mintSoft,
-            trailing: Switch.adaptive(
-              value: _reminder,
-              onChanged: (v) => setState(() => _reminder = v),
-            ),
-            onTap: () => setState(() => _reminder = !_reminder),
-          ),
-        ],
-      ),
-      const SectionHeader('Keamanan & Biometrik'),
-      AppCard(
-        divided: true,
-        padding: 12,
-        gap: 6,
-        [
-          _menuRow(
-            'face',
-            'Daftar ulang wajah',
-            sub: 'Perlu persetujuan akademik',
-            onTap: () => go(context, 'PanduanWajah'),
-          ),
-          _menuRow('lock', 'Ubah kata sandi'),
-          _menuRow(
-            'pin',
-            'Izin kamera dan lokasi',
-            onTap: () => go(context, 'Izin'),
-          ),
-          _menuRow('shield', 'Privasi data wajah'),
-          _menuRow('user', 'Bantuan'),
-        ],
-      ),
-      if (app.auth.isMockMode) ...[
-        const SectionHeader('Mode Uji Coba'),
+    return ListenableBuilder(
+      listenable: app,
+      builder: (context, _) =>
+          Screen(title: 'Pengaturan', back: 'Profil', gap: 12, children: [
+        const SectionHeader('Preferensi'),
         AppCard(
           padding: 12,
           [
-            _menuRow(
-              'lock',
-              'Reset ikatan perangkat demo',
-              sub: 'Agar bisa mencoba akun mahasiswa lain di HP ini',
-              badgeBg: C.amberSoft,
-              iconColor: C.ink,
-              onTap: () {
-                app.auth.resetDemoBindings();
-                toast(
-                  context,
-                  app.auth.infoMessage ?? 'Ikatan perangkat direset.',
-                );
-              },
+            InfoRow(
+              'bell',
+              'Pengingat kelas',
+              sub: '15 menit sebelum mulai',
+              iconColor: C.darkGreen,
+              badgeBg: C.mintSoft,
+              trailing: Switch.adaptive(
+                value: app.reminderEnabled,
+                onChanged: (v) => app.setReminderEnabled(v),
+              ),
+              onTap: () => app.setReminderEnabled(!app.reminderEnabled),
             ),
           ],
         ),
-      ],
-      gapFill,
-      Btn.outline(
-        'Keluar',
-        () async {
-          await app.logout();
-          if (context.mounted) go(context, 'Login');
-        },
-        border: C.orange,
-        textColor: C.red,
-        icon: 'logout',
-      ),
-    ]);
+        const SectionHeader('Keamanan & Biometrik'),
+        AppCard(
+          divided: true,
+          padding: 12,
+          gap: 6,
+          [
+            _menuRow(
+              'face',
+              'Daftar ulang wajah',
+              sub: 'Perlu persetujuan akademik',
+              onTap: _showFaceReregisterDialog,
+            ),
+            _menuRow(
+              'lock',
+              'Ubah kata sandi',
+              onTap: _showChangePasswordDialog,
+            ),
+            _menuRow(
+              'pin',
+              'Izin kamera dan lokasi',
+              onTap: () => go(context, 'Izin'),
+            ),
+            _menuRow(
+              'shield',
+              'Privasi data wajah',
+              onTap: () => _showInfoDialog(
+                'Privasi Data Wajah',
+                'YUKHADIR! tidak menyimpan atau mengirim foto wajah mentah ke server. '
+                    'Model MobileFaceNet hanya mengekstrak vektor angka (embedding 192-D) di perangkat, '
+                    'lalu menyimpannya secara terenkripsi untuk verifikasi kehadiran kuliah.',
+              ),
+            ),
+            _menuRow(
+              'user',
+              'Bantuan',
+              onTap: () => _showInfoDialog(
+                'Bantuan Presensi',
+                '1. Pastikan berada dalam radius gedung kuliah dan Fake GPS tidak aktif.\n'
+                    '2. Cari pencahayaan yang cukup saat verifikasi wajah & ikuti instruksi liveness.\n'
+                    '3. Jika mengganti HP atau butuh reset wajah, hubungi bagian akademik.',
+              ),
+            ),
+          ],
+        ),
+        gapFill,
+        Btn.outline(
+          'Keluar',
+          () async {
+            final confirmed = await confirmDialog(
+              context,
+              title: 'Keluar akun?',
+              message: 'Kamu perlu masuk kembali untuk melakukan presensi.',
+              confirmLabel: 'Ya, keluar',
+              confirmColor: C.badSoft,
+              confirmTextColor: C.red,
+            );
+            if (!confirmed || !context.mounted) return;
+            await app.logout();
+            if (context.mounted) go(context, 'Login');
+          },
+          border: C.orange,
+          textColor: C.red,
+          icon: 'logout',
+        ),
+      ]),
+    );
   }
 }

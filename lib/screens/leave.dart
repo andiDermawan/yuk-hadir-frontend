@@ -307,19 +307,6 @@ class _LeaveFormScreenState extends State<LeaveFormScreen> {
                 trailing: chevron,
                 onTap: () => vm.pickPhotoFromCamera(),
               ),
-              if (app.auth.isMockMode)
-                InfoRow(
-                  'doc',
-                  'Gunakan contoh surat (uji coba)',
-                  sub: 'Pasang surat_keterangan_dokter.pdf otomatis',
-                  iconColor: C.ink,
-                  badgeBg: C.amberSoft,
-                  trailing: const Pill('Demo', C.yellow),
-                  onTap: () {
-                    vm.attachSamplePdfForDemo();
-                    toast(context, 'Contoh surat terpasang.');
-                  },
-                ),
             ],
           ),
           gapFill,

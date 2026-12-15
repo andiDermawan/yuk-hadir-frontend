@@ -320,6 +320,43 @@ void main() {
             },
             'server_time': serverTimeIso,
           });
+        case 'POST /auth/change-password':
+          return _jsonResponse({
+            'message': 'Kata sandi berhasil diperbarui.',
+            'server_time': serverTimeIso,
+          });
+        case 'PATCH /me/settings':
+          return _jsonResponse({
+            'reminder_enabled': false,
+            'server_time': serverTimeIso,
+          });
+        case 'POST /face/reregister-request':
+          return _jsonResponse({
+            'message': 'Permintaan daftar ulang wajah telah dikirim ke dosen.',
+            'server_time': serverTimeIso,
+          }, status: 201);
+        case 'GET /notifications':
+          return _jsonResponse({
+            'notifications': [
+              {
+                'id': 'n1',
+                'type': 'session_open',
+                'title': 'Presensi dibuka',
+                'body': 'TI-501 telah dibuka oleh dosen.',
+                'is_read': false,
+                'created_at': '2026-12-15T08:05:00+08:00',
+              },
+            ],
+            'server_time': serverTimeIso,
+          });
+        case 'GET /leaves/5/attachment':
+          return ResponseBody.fromBytes(
+            <int>[1, 2, 3, 4],
+            200,
+            headers: <String, List<String>>{
+              Headers.contentTypeHeader: <String>['application/pdf'],
+            },
+          );
       }
       return _jsonResponse({'code': 'NOT_FOUND', 'message': 'Unknown $key'}, status: 404);
     });
@@ -474,10 +511,95 @@ void main() {
     );
     expect(reviewed.status, LeaveReviewStatus.approved);
 
+    await api.changePassword(
+      accessToken: 'jwt_token_123',
+      deviceId: 'android_dev_1',
+      currentPassword: 'password123',
+      newPassword: 'password456',
+    );
+
+    final reminder = await api.updateReminderSetting(
+      accessToken: 'jwt_token_123',
+      deviceId: 'android_dev_1',
+      reminderEnabled: false,
+    );
+    expect(reminder, isFalse);
+
+    final reregisterMsg = await api.requestFaceReregister(
+      accessToken: 'jwt_token_123',
+      deviceId: 'android_dev_1',
+      reason: 'Ganti kacamata baru',
+    );
+    expect(reregisterMsg, contains('Permintaan daftar ulang wajah'));
+
+    final notifications = await api.getNotifications(
+      accessToken: 'jwt_token_123',
+      deviceId: 'android_dev_1',
+    );
+    expect(notifications, hasLength(1));
+    expect(notifications.first.title, 'Presensi dibuka');
+    expect(notifications.first.isRead, isFalse);
+
+    final attachmentBytes = await api.downloadLeaveAttachment(
+      accessToken: 'jwt_token_123',
+      deviceId: 'android_dev_1',
+      leaveId: '5',
+    );
+    expect(attachmentBytes, Uint8List.fromList(<int>[1, 2, 3, 4]));
+
     await api.logout(accessToken: 'jwt_token_123', deviceId: 'android_dev_1');
     expect(
       adapter.capturedRequests.last.path,
       '/auth/logout',
     );
+  });
+
+  test('RemoteApiService memicu onUnauthorized hanya untuk 401 non-kredensial', () async {
+    final dio = Dio(BaseOptions(baseUrl: 'http://test.local/api/v1'));
+    final unauthorizedCalls = <String>[];
+    dio.httpClientAdapter = _FakeHttpClientAdapter((options, bodyText) {
+      if (options.path == '/auth/login') {
+        return _jsonResponse({
+          'code': 'INVALID_CREDENTIALS',
+          'message': 'Kata sandi salah.',
+        }, status: 401);
+      }
+      return _jsonResponse({
+        'code': 'TOKEN_EXPIRED',
+        'message': 'Sesi Anda telah berakhir.',
+      }, status: 401);
+    });
+
+    final api = RemoteApiService(
+      serverTimeService: ServerTimeService(),
+      dio: dio,
+      onUnauthorized: (code, message) {
+        unauthorizedCalls.add('$code:$message');
+      },
+    );
+
+    await expectLater(
+      api.login(
+        identifier: '220101001',
+        password: 'wrong',
+        deviceId: 'android_dev_1',
+        deviceName: 'Pixel Test',
+      ),
+      throwsA(
+        isA<ApiException>().having((e) => e.code, 'code', 'INVALID_CREDENTIALS'),
+      ),
+    );
+    expect(unauthorizedCalls, isEmpty);
+
+    await expectLater(
+      api.getNotifications(
+        accessToken: 'expired_jwt',
+        deviceId: 'android_dev_1',
+      ),
+      throwsA(
+        isA<ApiException>().having((e) => e.code, 'code', 'TOKEN_EXPIRED'),
+      ),
+    );
+    expect(unauthorizedCalls, <String>['TOKEN_EXPIRED:Sesi Anda telah berakhir.']);
   });
 }

@@ -213,6 +213,15 @@ class _ClassesScreenState extends State<ClassesScreen> {
             Btn.outline(
               'Keluar',
               () async {
+                final confirmed = await confirmDialog(
+                  context,
+                  title: 'Keluar akun dosen?',
+                  message: 'Kamu perlu masuk kembali untuk mengelola sesi kelas.',
+                  confirmLabel: 'Ya, keluar',
+                  confirmColor: C.badSoft,
+                  confirmTextColor: C.red,
+                );
+                if (!confirmed || !context.mounted) return;
                 await app.logout();
                 if (context.mounted) go(context, 'Login');
               },
@@ -714,6 +723,16 @@ class _MonitorScreenState extends State<MonitorScreen> {
                   app.lecturerDashboard.isActionBusy
                       ? null
                       : () async {
+                          final confirmed = await confirmDialog(
+                            context,
+                            title: 'Tutup sesi presensi?',
+                            message:
+                                'Mahasiswa yang belum presensi akan otomatis tercatat Tanpa Keterangan.',
+                            confirmLabel: 'Ya, tutup sesi',
+                            confirmColor: C.badSoft,
+                            confirmTextColor: C.red,
+                          );
+                          if (!confirmed || !context.mounted) return;
                           final ok = await app.lecturerDashboard
                               .closeSession(session.id);
                           if (!context.mounted) return;
@@ -1052,7 +1071,78 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
     super.dispose();
   }
 
+  Future<void> _openAttachment(LeaveRequest leave) async {
+    final app = AppScope.of(context);
+    if (!app.auth.isAuthenticated) {
+      toast(context, 'Masuk sebagai dosen untuk mengunduh lampiran.');
+      return;
+    }
+    try {
+      final bytes = await app.downloadLeaveAttachment(leave.id);
+      if (!mounted) return;
+      final isImage = leave.attachmentMimeType.startsWith('image/');
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => Dialog(
+          backgroundColor: C.paper,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: const BorderSide(color: C.line),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                T(leave.attachmentFileName, size: 16, weight: bold),
+                const SizedBox(height: 10),
+                if (isImage && bytes.isNotEmpty)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.memory(
+                      bytes,
+                      height: 260,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, _, _) => const T(
+                        'Gagal menampilkan gambar lampiran.',
+                        size: 13,
+                        color: C.muted,
+                      ),
+                    ),
+                  )
+                else
+                  T(
+                    'Berkas ${leave.attachmentMimeType} berhasil diunduh (${AppFmt.fileSize(bytes.length)}).',
+                    size: 13,
+                    color: C.muted,
+                  ),
+                const SizedBox(height: 14),
+                Btn('Tutup', () => Navigator.of(ctx).pop()),
+              ],
+            ),
+          ),
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        toast(context, 'Gagal memuat lampiran surat: $e');
+      }
+    }
+  }
+
   Future<void> _review(LeaveRequest leave, LeaveReviewStatus decision) async {
+    if (decision == LeaveReviewStatus.rejected) {
+      final confirmed = await confirmDialog(
+        context,
+        title: 'Tolak pengajuan surat?',
+        message: 'Pengajuan surat dari ${leave.studentName} akan ditandai ditolak.',
+        confirmLabel: 'Ya, tolak',
+        confirmColor: C.badSoft,
+        confirmTextColor: C.red,
+      );
+      if (!confirmed || !mounted) return;
+    }
     final app = AppScope.of(context);
     final ok = await app.lecturerLeave.reviewLeave(
       leaveId: leave.id,
@@ -1114,10 +1204,11 @@ class _LetterDetailScreenState extends State<LetterDetailScreen> {
             'doc',
             leave != null ? leave.attachmentFileName : 'lampiran-surat.pdf',
             subtitle: leave != null
-                ? 'Ukuran berkas ${AppFmt.fileSize(leave.attachmentSizeBytes)}'
+                ? 'Ukuran berkas ${AppFmt.fileSize(leave.attachmentSizeBytes)} · Ketuk untuk lihat'
                 : 'Berkas lampiran surat',
             height: 156,
             iconSize: 64,
+            onTap: leave == null ? null : () => _openAttachment(leave),
           ),
           Field(
             'Catatan (opsional)',

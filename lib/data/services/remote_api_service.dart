@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:dio/dio.dart';
 
 import '../../app/app_config.dart';
+import '../../domain/models/app_notification.dart';
 import '../../domain/models/attendance_record.dart';
 import '../../domain/models/attendance_session.dart';
 import '../../domain/models/leave_request.dart';
@@ -18,6 +19,7 @@ class RemoteApiService implements ApiService {
     required this._serverTimeService,
     Dio? dio,
     String baseUrl = AppConfig.apiBaseUrl,
+    this.onUnauthorized,
   }) : _dio =
            dio ??
            Dio(
@@ -34,6 +36,7 @@ class RemoteApiService implements ApiService {
 
   final Dio _dio;
   final ServerTimeService _serverTimeService;
+  void Function(String code, String message)? onUnauthorized;
 
   Options _authOptions(String accessToken, String deviceId) {
     return Options(
@@ -58,16 +61,22 @@ class RemoteApiService implements ApiService {
     final statusCode = error.response?.statusCode ?? 500;
     final body = error.response?.data;
     if (body is Map<String, dynamic>) {
+      final code = body['code'] as String? ?? 'API_ERROR';
+      final message =
+          body['message'] as String? ?? 'Terjadi kesalahan pada server.';
+      if (statusCode == 401 && code != 'INVALID_CREDENTIALS') {
+        onUnauthorized?.call(code, message);
+      }
       return ApiException(
         statusCode: statusCode,
-        code: body['code'] as String? ?? 'API_ERROR',
-        message: body['message'] as String? ?? 'Terjadi kesalahan pada server.',
+        code: code,
+        message: message,
       );
     }
     return ApiException(
       statusCode: statusCode,
       code: 'NETWORK_ERROR',
-      message: error.message ?? 'Gagal terhubung ke server Hadira.',
+      message: error.message ?? 'Gagal terhubung ke server YUKHADIR.',
     );
   }
 
@@ -529,6 +538,118 @@ class RemoteApiService implements ApiService {
       return ApiJsonMapper.leaveFromJson(
         data['leave_request'] as Map<String, dynamic>,
       );
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  @override
+  Future<void> changePassword({
+    required String accessToken,
+    required String deviceId,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/auth/change-password',
+        options: _authOptions(accessToken, deviceId),
+        data: <String, dynamic>{
+          'current_password': currentPassword,
+          'new_password': newPassword,
+        },
+      );
+      final data = response.data;
+      if (data != null) {
+        _syncServerTime(data);
+      }
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  @override
+  Future<bool> updateReminderSetting({
+    required String accessToken,
+    required String deviceId,
+    required bool reminderEnabled,
+  }) async {
+    try {
+      final response = await _dio.patch<Map<String, dynamic>>(
+        '/me/settings',
+        options: _authOptions(accessToken, deviceId),
+        data: <String, dynamic>{'reminder_enabled': reminderEnabled},
+      );
+      final data = response.data ?? <String, dynamic>{};
+      _syncServerTime(data);
+      return data['reminder_enabled'] as bool? ?? reminderEnabled;
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  @override
+  Future<String> requestFaceReregister({
+    required String accessToken,
+    required String deviceId,
+    required String reason,
+  }) async {
+    try {
+      final response = await _dio.post<Map<String, dynamic>>(
+        '/face/reregister-request',
+        options: _authOptions(accessToken, deviceId),
+        data: <String, dynamic>{'reason': reason},
+      );
+      final data = response.data ?? <String, dynamic>{};
+      _syncServerTime(data);
+      return data['message'] as String? ??
+          'Permintaan daftar ulang wajah berhasil dikirim.';
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  @override
+  Future<List<AppNotificationItem>> getNotifications({
+    required String accessToken,
+    required String deviceId,
+  }) async {
+    try {
+      final response = await _dio.get<Map<String, dynamic>>(
+        '/notifications',
+        options: _authOptions(accessToken, deviceId),
+      );
+      final data = response.data ?? <String, dynamic>{};
+      _syncServerTime(data);
+      final list = data['notifications'] as List<dynamic>? ?? [];
+      return list
+          .map(
+            (e) => AppNotificationItem.fromJson(e as Map<String, dynamic>),
+          )
+          .toList(growable: false);
+    } on DioException catch (e) {
+      throw _mapDioError(e);
+    }
+  }
+
+  @override
+  Future<Uint8List> downloadLeaveAttachment({
+    required String accessToken,
+    required String deviceId,
+    required String leaveId,
+  }) async {
+    try {
+      final response = await _dio.get<List<int>>(
+        '/leaves/$leaveId/attachment',
+        options: Options(
+          headers: <String, dynamic>{
+            'Authorization': 'Bearer $accessToken',
+            'X-Device-Id': deviceId,
+          },
+          responseType: ResponseType.bytes,
+        ),
+      );
+      return Uint8List.fromList(response.data ?? const <int>[]);
     } on DioException catch (e) {
       throw _mapDioError(e);
     }

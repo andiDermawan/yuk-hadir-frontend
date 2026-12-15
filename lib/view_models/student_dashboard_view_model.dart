@@ -34,7 +34,6 @@ class StudentDashboardViewModel extends ChangeNotifier {
   DeviceSecurityStatus? _deviceSecurity;
 
   User? get user => _authRepository.currentUser;
-  bool get isMockMode => _authRepository.isMockMode;
   bool get isLoadingClasses => _isLoadingClasses;
   bool get isCheckingLocation => _isCheckingLocation;
   String? get classesError => _classesError;
@@ -42,7 +41,6 @@ class StudentDashboardViewModel extends ChangeNotifier {
   List<TodayClassSchedule> get classes => _classes;
   LocationEvaluation? get locationEvaluation => _locationEvaluation;
   DeviceSecurityStatus? get deviceSecurity => _deviceSecurity;
-  SimulationLocationMode get simulationMode => _locationService.simulationMode;
   DateTime get serverNow => _serverTimeService.now;
 
   Future<void> loadAll() async {
@@ -94,11 +92,6 @@ class StudentDashboardViewModel extends ChangeNotifier {
       _isCheckingLocation = false;
       notifyListeners();
     }
-  }
-
-  Future<void> setSimulationMode(SimulationLocationMode mode) async {
-    _locationService.setSimulationMode(mode);
-    await refreshLocationStatus();
   }
 
   CampusLocation? _resolvePrimaryCampus() {

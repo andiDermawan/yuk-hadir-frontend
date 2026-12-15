@@ -1,13 +1,7 @@
-/// Konfigurasi global aplikasi Hadira / YUKHADIR.
+/// Konfigurasi global aplikasi YUKHADIR!.
 abstract final class AppConfig {
-  /// Gunakan `true` (`--dart-define=USE_MOCK_API=true`) untuk mode simulasi tanpa server.
-  static const bool useMockApi = bool.fromEnvironment(
-    'USE_MOCK_API',
-    defaultValue: false,
-  );
-
   /// Default mengarah ke backend lokal via Android Emulator (`10.0.2.2:8080`).
-  /// Untuk perangkat fisik di LAN, override dengan `--dart-define=API_BASE_URL=http://<IP>:8080/api/v1`.
+  /// Untuk perangkat fisik di LAN / produksi, override dengan `--dart-define=API_BASE_URL=https://.../api/v1`.
   static const String apiBaseUrl = String.fromEnvironment(
     'API_BASE_URL',
     defaultValue: 'http://10.0.2.2:8080/api/v1',

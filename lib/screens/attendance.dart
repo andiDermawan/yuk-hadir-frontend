@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../app/app_state.dart';
 import '../app/formatters.dart';
-import '../data/services/location_service.dart';
 import '../domain/models/attendance_record.dart';
 import '../domain/models/attendance_session.dart';
 import '../domain/models/security_status.dart';
@@ -343,25 +342,6 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
               ),
             ],
           ),
-          if (app.auth.isMockMode && app.auth.isAuthenticated)
-            AppCard(
-              color: C.paper,
-              border: C.line,
-              padding: 12,
-              [
-                Select(
-                  'Simulasi lokasi (uji coba)',
-                  SimulationLocationMode.values.map((e) => e.label).toList(),
-                  value: app.locator.locationService.simulationMode.label,
-                  onChanged: (label) {
-                    final mode = SimulationLocationMode.values
-                        .firstWhere((e) => e.label == label);
-                    app.locator.locationService.setSimulationMode(mode);
-                    _recheck(schedule);
-                  },
-                ),
-              ],
-            ),
           gapFill,
           Btn(
             app.locationChecking ? 'Memeriksa lokasi...' : 'Verifikasi wajah',
@@ -386,10 +366,27 @@ class VerifyScreen extends StatefulWidget {
   State<VerifyScreen> createState() => _VerifyScreenState();
 }
 
-class _VerifyScreenState extends State<VerifyScreen> {
+class _VerifyScreenState extends State<VerifyScreen>
+    with WidgetsBindingObserver {
   FaceAttendanceViewModel? _vm;
   Timer? _countdownTimer;
   bool _navigated = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      _vm?.pauseCamera();
+    } else if (state == AppLifecycleState.resumed) {
+      _vm?.resumeCamera();
+    }
+  }
 
   @override
   void didChangeDependencies() {
@@ -465,6 +462,7 @@ class _VerifyScreenState extends State<VerifyScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _countdownTimer?.cancel();
     _vm?.removeListener(_onVmChanged);
     _vm?.dispose();
@@ -503,46 +501,26 @@ class _VerifyScreenState extends State<VerifyScreen> {
             ? vm.livenessCompleted / vm.livenessTotal
             : null;
 
-        return Screen(title: 'Verifikasi wajah', back: 'Presensi', children: [
-          Expanded(
-            child: Camera(
-              vm.statusMessage,
-              progressText,
-              ring: vm.warningMessage != null ? C.amber : C.green,
-              controller: vm.cameraController,
-              progressValue: progressValue,
-              warning: vm.warningMessage,
-              isBusy: isBusy,
-            ),
-          ),
-          if (vm.isMockMode && isScanning) ...[
-            if (vm.cameraUnavailable) ...[
-              Btn(
-                'Simulasi: wajah cocok',
-                () => vm.simulateBiometricAttendanceForDemo(matchUser: true),
-                icon: 'check',
-              ),
-              Btn.outline(
-                'Simulasi: wajah tidak cocok',
-                () => vm.simulateBiometricAttendanceForDemo(matchUser: false),
-                border: C.orange,
-                textColor: C.red,
-              ),
-            ] else ...[
-              TextLink(
-                'Uji coba: simulasi wajah cocok',
-                () => vm.simulateBiometricAttendanceForDemo(matchUser: true),
-                height: 36,
-              ),
-              TextLink(
-                'Uji coba: simulasi wajah tidak cocok',
-                () => vm.simulateBiometricAttendanceForDemo(matchUser: false),
-                height: 36,
-                color: C.red,
+        return PopScope(
+          canPop: !isBusy,
+          child: Screen(
+            title: 'Verifikasi wajah',
+            back: isBusy ? null : 'Presensi',
+            children: [
+              Expanded(
+                child: Camera(
+                  vm.statusMessage,
+                  progressText,
+                  ring: vm.warningMessage != null ? C.amber : C.green,
+                  controller: vm.cameraController,
+                  progressValue: progressValue,
+                  warning: vm.warningMessage,
+                  isBusy: isBusy,
+                ),
               ),
             ],
-          ],
-        ]);
+          ),
+        );
       },
     );
   }
@@ -721,9 +699,10 @@ class MismatchScreen extends StatelessWidget {
     final score = app.lastSimilarityScore;
     final msg = app.lastFailureMessage ??
         'Cari tempat lebih terang dan lepas penutup wajah.';
-    final scoreLine = score != null
+    final scoreLine = (score != null && !msg.contains('Skor'))
         ? ' (Skor ${(score * 100).toStringAsFixed(1)}%)'
         : '';
+    final canRetry = app.remainingFaceAttempts > 0;
 
     return Screen(title: 'Verifikasi wajah', back: 'Presensi', children: [
       gapFill,
@@ -737,14 +716,18 @@ class MismatchScreen extends StatelessWidget {
       center('Wajah belum cocok', size: 22, color: C.red, weight: bold),
       center('$msg$scoreLine'),
       NoticeBanner(
-        app.remainingFaceAttempts > 0
+        canRetry
             ? 'Sisa ${app.remainingFaceAttempts} percobaan sebelum verifikasi ulang.'
-            : 'Pastikan pencahayaan cukup dan lakukan gerakan liveness dengan jelas.',
+            : 'Batas percobaan habis. Silakan cek ulang prasyarat presensi.',
         icon: 'face',
         iconColor: C.red,
       ),
       gapFill,
-      Btn('Coba lagi', () => go(context, 'VerifikasiWajah'), icon: 'cam'),
+      Btn(
+        canRetry ? 'Coba lagi' : 'Kembali ke Presensi',
+        () => go(context, canRetry ? 'VerifikasiWajah' : 'Presensi'),
+        icon: canRetry ? 'cam' : 'pin',
+      ),
       Btn.outline('Kembali ke Beranda', () => go(context, 'Beranda')),
     ]);
   }

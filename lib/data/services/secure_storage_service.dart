@@ -15,6 +15,9 @@ abstract class SecureStorageService {
   Future<void> saveFaceEmbedding(String userId, List<double> embedding);
   Future<List<double>?> readFaceEmbedding(String userId);
   Future<void> deleteFaceEmbedding(String userId);
+
+  Future<void> saveReminderEnabled(bool enabled);
+  Future<bool?> readReminderEnabled();
 }
 
 /// Implementasi produksi menggunakan Keystore (Android) dan Keychain (iOS).
@@ -23,7 +26,7 @@ class FlutterSecureStorageService implements SecureStorageService {
     : _storage =
           storage ??
           const FlutterSecureStorage(
-            aOptions: AndroidOptions(migrateWithBackup: true),
+            aOptions: AndroidOptions(),
             iOptions: IOSOptions(
               accessibility: KeychainAccessibility.first_unlock,
             ),
@@ -32,9 +35,10 @@ class FlutterSecureStorageService implements SecureStorageService {
   final FlutterSecureStorage _storage;
   final Map<String, String> _fallback = <String, String>{};
 
-  static const String _tokenKey = 'hadira_access_token';
-  static const String _deviceIdKey = 'hadira_bound_device_id';
-  static String _faceKey(String userId) => 'hadira_face_embedding_$userId';
+  static const String _tokenKey = 'yukhadir_access_token';
+  static const String _deviceIdKey = 'yukhadir_bound_device_id';
+  static const String _reminderKey = 'yukhadir_reminder_enabled';
+  static String _faceKey(String userId) => 'yukhadir_face_embedding_$userId';
 
   Future<void> _safeWrite(String key, String value) async {
     _fallback[key] = value;
@@ -93,6 +97,17 @@ class FlutterSecureStorageService implements SecureStorageService {
   @override
   Future<void> deleteFaceEmbedding(String userId) =>
       _safeDelete(_faceKey(userId));
+
+  @override
+  Future<void> saveReminderEnabled(bool enabled) =>
+      _safeWrite(_reminderKey, enabled ? '1' : '0');
+
+  @override
+  Future<bool?> readReminderEnabled() async {
+    final raw = await _safeRead(_reminderKey);
+    if (raw == null) return null;
+    return raw == '1';
+  }
 }
 
 /// Implementasi memori sementara untuk keperluan unit test & widget test.
@@ -136,5 +151,17 @@ class InMemorySecureStorageService implements SecureStorageService {
   @override
   Future<void> deleteFaceEmbedding(String userId) async {
     _store.remove('face_$userId');
+  }
+
+  @override
+  Future<void> saveReminderEnabled(bool enabled) async {
+    _store['reminder_enabled'] = enabled ? '1' : '0';
+  }
+
+  @override
+  Future<bool?> readReminderEnabled() async {
+    final raw = _store['reminder_enabled'];
+    if (raw == null) return null;
+    return raw == '1';
   }
 }
