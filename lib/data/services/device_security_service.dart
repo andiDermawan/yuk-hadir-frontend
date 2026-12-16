@@ -77,7 +77,6 @@ class DeviceSecurityService {
         if (Platform.isAndroid) {
           final info = await _deviceInfo.androidInfo;
           deviceName = '${info.brand} ${info.model}'.trim();
-          storedId ??= 'android_${info.id}';
         } else if (Platform.isIOS) {
           final info = await _deviceInfo.iosInfo;
           deviceName = '${info.name} (${info.utsname.machine})'.trim();
