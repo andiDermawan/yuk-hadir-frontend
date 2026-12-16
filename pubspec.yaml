@@ -12,7 +12,6 @@ dependencies:
   dio: ^5.11.1
   camera: ^0.12.2
   google_mlkit_face_detection: ^1.0.3
-  google_mlkit_commons: ^1.0.3
   tflite_flutter: ^0.12.1
   image: ^4.13.1
   geolocator: ^14.2.0
@@ -22,7 +21,6 @@ dependencies:
   file_picker: ^13.6.1
   image_picker: ^1.2.4
   permission_handler: ^13.1.1
-  intl: ^0.20.3
   uuid: ^4.7.0
 
 dev_dependencies:

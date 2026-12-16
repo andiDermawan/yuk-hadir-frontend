@@ -18,8 +18,8 @@ import '../view_models/student_leave_view_model.dart';
 import 'app_config.dart';
 import 'service_locator.dart';
 
-/// Koordinator state aplikasi yang menghubungkan seluruh layar YUKHADIR
-/// dengan layanan biometrik, geofencing, dan API Hadira.
+/// Koordinator state aplikasi yang menghubungkan seluruh layar YUKHADIR!
+/// dengan layanan biometrik, geofencing, dan API YUKHADIR!.
 class AppState extends ChangeNotifier {
   AppState({required this.locator})
     : auth = AuthViewModel(authRepository: locator.authRepository),
@@ -113,9 +113,10 @@ class AppState extends ChangeNotifier {
   Future<void> loadStudentData() async {
     if (!auth.isAuthenticated) return;
     await Future.wait([
-      studentDashboard.loadAll(),
+      studentDashboard.loadAll().then(
+        (_) => studentLeave.load(preloadedClasses: studentDashboard.classes),
+      ),
       studentHistory.load(),
-      studentLeave.load(),
       loadNotifications(),
       loadReminderPreference(),
     ]);
@@ -247,7 +248,7 @@ class AppState extends ChangeNotifier {
     if (_handlingSessionExpiry || !auth.isAuthenticated) return;
     _handlingSessionExpiry = true;
     try {
-      await locator.authRepository.logout(revokeRemote: false);
+      await auth.logout(revokeRemote: false);
       _clearSessionSelections();
       notifyListeners();
 

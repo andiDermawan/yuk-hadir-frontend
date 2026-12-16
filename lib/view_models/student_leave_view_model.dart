@@ -53,13 +53,15 @@ class StudentLeaveViewModel extends ChangeNotifier {
   LeaveType get leaveType => _leaveType;
   SelectedAttachment? get attachment => _attachment;
 
-  Future<void> load() async {
+  Future<void> load({List<TodayClassSchedule>? preloadedClasses}) async {
     _isLoading = true;
     _errorMessage = null;
     notifyListeners();
 
     try {
-      final classes = await _attendanceRepository.getStudentTodayClasses();
+      final classes =
+          preloadedClasses ??
+          await _attendanceRepository.getStudentTodayClasses();
       _availableClasses = classes
           .where((c) => c.session != null)
           .toList(growable: false);

@@ -210,6 +210,128 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     go(context, 'VerifikasiWajah');
   }
 
+  Widget _buildChecksCard(
+    TodayClassSchedule? schedule,
+    SessionStatusData sessionInfo,
+    LocationEvaluation? eval,
+    DeviceSecurityStatus? security,
+    bool locationChecking,
+  ) {
+    final loc = _resolveLocationRow(schedule, eval, locationChecking);
+    final deviceSecure = security?.isSecureForAttendance ?? true;
+
+    return AppCard(
+      divided: true,
+      padding: 12,
+      gap: 8,
+      [
+        InfoRow(
+          'clock',
+          sessionInfo.isOpen ? 'Sesi dibuka dosen' : 'Sesi belum dibuka',
+          sub: sessionInfo.subtitle,
+          iconColor: sessionInfo.isOpen ? C.darkGreen : C.red,
+          badgeBg: sessionInfo.isOpen ? C.mintSoft : C.badSoft,
+          trailing: sessionInfo.isOpen
+              ? checkMark
+              : const Pill('Tutup', C.badSoft, null, C.red),
+        ),
+        InfoRow(
+          'pin',
+          loc.title,
+          sub: loc.subtitle,
+          iconColor: loc.iconColor,
+          badgeBg: loc.badgeBg,
+          trailing: loc.trailing,
+        ),
+        InfoRow(
+          'shield',
+          deviceSecure
+              ? 'Perangkat aman'
+              : 'Perangkat terdeteksi tidak aman',
+          sub: deviceSecure
+              ? 'Tanpa root atau Fake GPS'
+              : 'Root/jailbreak atau Fake GPS aktif',
+          iconColor: deviceSecure ? C.darkGreen : C.red,
+          badgeBg: deviceSecure ? C.mintSoft : C.badSoft,
+          trailing: deviceSecure
+              ? checkMark
+              : const Pill('Blokir', C.badSoft, null, C.red),
+        ),
+        const InfoRow(
+          'face',
+          'Verifikasi wajah',
+          sub: 'Token challenge berlaku 60 detik',
+          iconColor: C.darkGreen,
+          badgeBg: C.amberSoft,
+          trailing: Pill('Siap', C.amberSoft),
+        ),
+      ],
+    );
+  }
+
+  ({
+    String title,
+    String subtitle,
+    Widget trailing,
+    Color badgeBg,
+    Color iconColor,
+  }) _resolveLocationRow(
+    TodayClassSchedule? schedule,
+    LocationEvaluation? eval,
+    bool locationChecking,
+  ) {
+    if (locationChecking) {
+      return (
+        title: 'Memeriksa lokasi...',
+        subtitle: 'Mengukur jarak ke ${schedule?.location.name ?? "kampus"}',
+        trailing: const Pill('Cek', C.amberSoft),
+        badgeBg: C.amberSoft,
+        iconColor: C.ink,
+      );
+    }
+    if (eval != null) {
+      return (
+        title: eval.isValid ? 'Di dalam radius kampus' : 'Lokasi tidak valid',
+        subtitle: eval.isValid
+            ? '${eval.distanceMeters.toStringAsFixed(0)} m dari titik pusat (akurasi ${eval.accuracyMeters.toStringAsFixed(0)} m)'
+            : eval.message,
+        trailing: eval.isValid
+            ? checkMark
+            : const Pill('Gagal', C.badSoft, null, C.red, C.red),
+        badgeBg: eval.isValid ? C.mintSoft : C.badSoft,
+        iconColor: eval.isValid ? C.darkGreen : C.red,
+      );
+    }
+    return (
+      title: 'Cek radius kampus',
+      subtitle: schedule != null
+          ? 'Radius ${schedule.location.radiusMeters.toStringAsFixed(0)} m · ${schedule.location.name}'
+          : 'Menunggu data lokasi',
+      trailing: const Pill('Menunggu', C.amberSoft),
+      badgeBg: C.amberSoft,
+      iconColor: C.ink,
+    );
+  }
+
+  SessionStatusData _resolveSessionStatus(
+    AppState app,
+    TodayClassSchedule? schedule,
+  ) {
+    final session = schedule?.session;
+    final isOpen = session != null &&
+        session.isAcceptingAttendanceAt(app.locator.serverTimeService.nowUtc);
+    final String subtitle;
+    if (session == null) {
+      subtitle = 'Menunggu dosen membuka sesi';
+    } else if (isOpen && session.openedAt != null && session.closesAt != null) {
+      subtitle =
+          '${AppFmt.timeDot(session.openedAt!)}, dibuka sampai ${AppFmt.timeDot(session.closesAt!)}';
+    } else {
+      subtitle = 'Sesi sudah ditutup';
+    }
+    return (isOpen: isOpen, subtitle: subtitle);
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -217,57 +339,9 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
       listenable: app,
       builder: (context, _) {
         final schedule = app.activeOrFirstClass;
-        final session = schedule?.session;
-        final isOpen = session != null &&
-            session.isAcceptingAttendanceAt(
-                app.locator.serverTimeService.nowUtc);
         final eval = app.lastLocationEvaluation;
-        final security = app.lastDeviceSecurity;
         final inside = eval?.isValid ?? true;
-
-        final String sessionSub;
-        if (session == null) {
-          sessionSub = 'Menunggu dosen membuka sesi';
-        } else if (isOpen && session.openedAt != null && session.closesAt != null) {
-          sessionSub =
-              '${AppFmt.timeDot(session.openedAt!)}, dibuka sampai ${AppFmt.timeDot(session.closesAt!)}';
-        } else {
-          sessionSub = 'Sesi sudah ditutup';
-        }
-
-        final String locTitle;
-        final String locSub;
-        final Widget locTrailing;
-        final Color locBadgeBg;
-        final Color locIconColor;
-        if (app.locationChecking) {
-          locTitle = 'Memeriksa lokasi...';
-          locSub = 'Mengukur jarak ke ${schedule?.location.name ?? "kampus"}';
-          locTrailing = const Pill('Cek', C.amberSoft);
-          locBadgeBg = C.amberSoft;
-          locIconColor = C.ink;
-        } else if (eval != null) {
-          locTitle =
-              eval.isValid ? 'Di dalam radius kampus' : 'Lokasi tidak valid';
-          locSub = eval.isValid
-              ? '${eval.distanceMeters.toStringAsFixed(0)} m dari titik pusat (akurasi ${eval.accuracyMeters.toStringAsFixed(0)} m)'
-              : eval.message;
-          locTrailing = eval.isValid
-              ? checkMark
-              : const Pill('Gagal', C.badSoft, null, C.red, C.red);
-          locBadgeBg = eval.isValid ? C.mintSoft : C.badSoft;
-          locIconColor = eval.isValid ? C.darkGreen : C.red;
-        } else {
-          locTitle = 'Cek radius kampus';
-          locSub = schedule != null
-              ? 'Radius ${schedule.location.radiusMeters.toStringAsFixed(0)} m · ${schedule.location.name}'
-              : 'Menunggu data lokasi';
-          locTrailing = const Pill('Menunggu', C.amberSoft);
-          locBadgeBg = C.amberSoft;
-          locIconColor = C.ink;
-        }
-
-        final deviceSecure = security?.isSecureForAttendance ?? true;
+        final sessionInfo = _resolveSessionStatus(app, schedule);
 
         return Screen(title: 'Presensi', back: 'DetailKuliah', children: [
           Column(
@@ -295,52 +369,12 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             label: schedule?.location.name ?? 'Area kampus',
           ),
           const SectionHeader('Pemeriksaan syarat presensi'),
-          AppCard(
-            divided: true,
-            padding: 12,
-            gap: 8,
-            [
-              InfoRow(
-                'clock',
-                isOpen ? 'Sesi dibuka dosen' : 'Sesi belum dibuka',
-                sub: sessionSub,
-                iconColor: isOpen ? C.darkGreen : C.red,
-                badgeBg: isOpen ? C.mintSoft : C.badSoft,
-                trailing: isOpen
-                    ? checkMark
-                    : const Pill('Tutup', C.badSoft, null, C.red),
-              ),
-              InfoRow(
-                'pin',
-                locTitle,
-                sub: locSub,
-                iconColor: locIconColor,
-                badgeBg: locBadgeBg,
-                trailing: locTrailing,
-              ),
-              InfoRow(
-                'shield',
-                deviceSecure
-                    ? 'Perangkat aman'
-                    : 'Perangkat terdeteksi tidak aman',
-                sub: deviceSecure
-                    ? 'Tanpa root atau Fake GPS'
-                    : 'Root/jailbreak atau Fake GPS aktif',
-                iconColor: deviceSecure ? C.darkGreen : C.red,
-                badgeBg: deviceSecure ? C.mintSoft : C.badSoft,
-                trailing: deviceSecure
-                    ? checkMark
-                    : const Pill('Blokir', C.badSoft, null, C.red),
-              ),
-              const InfoRow(
-                'face',
-                'Verifikasi wajah',
-                sub: 'Token challenge berlaku 60 detik',
-                iconColor: C.darkGreen,
-                badgeBg: C.amberSoft,
-                trailing: Pill('Siap', C.amberSoft),
-              ),
-            ],
+          _buildChecksCard(
+            schedule,
+            sessionInfo,
+            eval,
+            app.lastDeviceSecurity,
+            app.locationChecking,
           ),
           gapFill,
           Btn(
@@ -358,6 +392,8 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     );
   }
 }
+
+typedef SessionStatusData = ({bool isOpen, String subtitle});
 
 class VerifyScreen extends StatefulWidget {
   const VerifyScreen({super.key});

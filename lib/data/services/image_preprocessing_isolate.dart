@@ -18,7 +18,7 @@ class FacePreprocessRequest {
     required this.planeBytes,
     required this.planeBytesPerRow,
     required this.planeBytesPerPixel,
-    required this.mirrorHorizontally,
+    this.mirrorHorizontally = false,
     this.targetSize = 112,
   });
 
@@ -125,12 +125,16 @@ abstract final class ImagePreprocessingIsolate {
     final bytes = req.planeBytes.first;
     final width = req.width;
     final height = req.height;
-    final frameSize = width * height;
+    final rowStride =
+        req.planeBytesPerRow.isNotEmpty && req.planeBytesPerRow.first >= width
+        ? req.planeBytesPerRow.first
+        : width;
+    final frameSize = rowStride * height;
     final image = img.Image(width: width, height: height);
 
     for (var y = 0; y < height; y++) {
-      final yRow = y * width;
-      final uvRow = frameSize + (y >> 1) * width;
+      final yRow = y * rowStride;
+      final uvRow = frameSize + (y >> 1) * rowStride;
       for (var x = 0; x < width; x++) {
         final yIndex = yRow + x;
         final uvIndex = uvRow + (x & ~1);

@@ -3,6 +3,7 @@ import '../app/app_state.dart';
 import '../app/formatters.dart';
 import '../data/models/api_exception.dart';
 import '../domain/models/attendance_session.dart';
+import '../domain/models/user.dart';
 import '../ui.dart';
 
 final Map<String, WidgetBuilder> studentScreens = {
@@ -23,13 +24,16 @@ class HomeScreen extends StatefulWidget {
 
 class _HomeScreenState extends State<HomeScreen> {
   bool _loaded = false;
+  late Listenable _mergedListenable;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final app = AppScope.of(context);
+    _mergedListenable =
+        Listenable.merge([app, app.studentDashboard, app.studentHistory]);
     if (!_loaded) {
       _loaded = true;
-      final app = AppScope.of(context);
       if (app.auth.isAuthenticated &&
           app.studentDashboard.classes.isEmpty &&
           !app.studentDashboard.isLoadingClasses) {
@@ -92,71 +96,277 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       );
 
+  Widget _buildHeader(BuildContext context, User? user, bool hasOpenSession) =>
+      Row(
+        children: [
+          AvatarBadge(user?.fullName ?? 'Mahasiswa', size: 46),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                T(
+                  'Halo, ${user?.fullName ?? 'Mahasiswa'}',
+                  size: 17.5,
+                  weight: bold,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                T(
+                  '${user?.studyProgram ?? 'Teknik Informatika'} · Semester ${user?.activeSemester ?? 4}',
+                  size: 12,
+                  color: C.muted,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Material(
+            color: C.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(color: C.line),
+            ),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => go(context, 'Notifikasi'),
+              child: SizedBox(
+                width: 42,
+                height: 42,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    const Ic('bell', size: 20),
+                    if (hasOpenSession)
+                      Positioned(
+                        right: 9,
+                        top: 9,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            color: C.orange,
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: C.white,
+                              width: 1.5,
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      );
+
+  Widget _buildActiveClassCard(
+    BuildContext context,
+    AppState app,
+    TodayClassSchedule? activeClass,
+  ) {
+    if (activeClass == null) {
+      return AppCard(
+        color: C.mintSoft,
+        border: C.mint,
+        padding: 16,
+        gap: 10,
+        [
+          left(const Pill('Jadwal hari ini', C.yellow)),
+          T(
+            app.studentDashboard.isLoadingClasses
+                ? 'Memuat jadwal kuliah...'
+                : 'Belum ada jadwal kuliah aktif',
+            size: 17.5,
+            weight: bold,
+          ),
+          const T(
+            'Tarik ke bawah atau muat ulang untuk melihat sesi terbaru.',
+            size: 13,
+            color: C.muted,
+          ),
+          Btn.outline(
+            'Muat ulang',
+            () => app.loadStudentData(),
+            icon: 'refresh',
+          ),
+        ],
+      );
+    }
+
+    return AppCard(
+      color: C.mintSoft,
+      border: C.green.withAlpha(140),
+      padding: 16,
+      gap: 10,
+      [
+        Row(
+          children: [
+            Pill(
+              activeClass.hasSubmittedAttendance
+                  ? 'Tercatat: ${activeClass.myAttendanceStatus.displayName}'
+                  : activeClass.sessionStatus.displayName,
+              activeClass.hasSubmittedAttendance
+                  ? C.white
+                  : (activeClass.sessionStatus == SessionStatus.open
+                      ? C.yellow
+                      : C.white),
+              null,
+              C.ink,
+              activeClass.hasSubmittedAttendance
+                  ? C.darkGreen
+                  : (activeClass.sessionStatus == SessionStatus.open
+                      ? C.orange
+                      : C.muted),
+            ),
+            const Spacer(),
+            T(
+              activeClass.classGroup,
+              size: 12,
+              weight: semi,
+              color: C.darkGreen,
+            ),
+          ],
+        ),
+        T(activeClass.courseName, size: 19, weight: bold),
+        Row(
+          children: [
+            const Ic('clock', size: 15, color: C.muted),
+            const SizedBox(width: 6),
+            T(
+              activeClass.scheduleTimeLabel,
+              size: 12.5,
+              color: C.inkSoft,
+            ),
+            const SizedBox(width: 12),
+            const Ic('pin', size: 15, color: C.muted),
+            const SizedBox(width: 6),
+            Expanded(
+              child: T(
+                activeClass.location.name,
+                size: 12.5,
+                color: C.inkSoft,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+        if (activeClass.hasSubmittedAttendance)
+          Btn.outline('Lihat detail kuliah', () {
+            app.selectedClass = activeClass;
+            go(context, 'DetailKuliah');
+          })
+        else
+          Btn('Presensi sekarang', () {
+            app.selectedClass = activeClass;
+            app.remainingFaceAttempts = 3;
+            go(context, 'Presensi');
+          }, icon: 'face'),
+      ],
+    );
+  }
+
+  Widget _buildLocationAndFaceCard(AppState app, User? user) {
+    final eval = app.studentDashboard.locationEvaluation;
+    final locError = app.studentDashboard.locationError;
+    final isCheckingLoc = app.studentDashboard.isCheckingLocation;
+
+    final String locTitle;
+    final String locSub;
+    final Widget locTrailing;
+    final Color locBadgeBg;
+    final Color locIconColor;
+    if (isCheckingLoc) {
+      locTitle = 'Memeriksa lokasi kampus...';
+      locSub = 'Mengambil koordinat GPS & cek keamanan perangkat';
+      locTrailing = const Pill('Cek', C.amberSoft);
+      locBadgeBg = C.amberSoft;
+      locIconColor = C.ink;
+    } else if (eval != null) {
+      locTitle =
+          eval.isValid ? 'Di dalam area kampus' : 'Di luar area / diblokir';
+      locSub = eval.isValid
+          ? 'Akurasi ${eval.accuracyMeters.toStringAsFixed(0)} m · ${eval.distanceMeters.toStringAsFixed(0)} m · Tanpa Fake GPS'
+          : eval.message;
+      locTrailing = eval.isValid
+          ? const Pill('Valid', C.mint, null, C.darkGreen, C.darkGreen)
+          : const Pill('Gagal', C.bad, null, C.red, C.red);
+      locBadgeBg = eval.isValid ? C.mintSoft : C.badSoft;
+      locIconColor = eval.isValid ? C.darkGreen : C.red;
+    } else if (locError != null) {
+      locTitle = 'Lokasi belum terverifikasi';
+      locSub = locError;
+      locTrailing = const Pill('Cek', C.amberSoft);
+      locBadgeBg = C.amberSoft;
+      locIconColor = C.ink;
+    } else {
+      locTitle = 'Status lokasi kampus';
+      locSub = 'Ketuk untuk memeriksa GPS & keamanan perangkat';
+      locTrailing = const Pill('Cek', C.mintSoft);
+      locBadgeBg = C.mintSoft;
+      locIconColor = C.darkGreen;
+    }
+
+    return AppCard(
+      divided: true,
+      padding: 12,
+      gap: 8,
+      [
+        InfoRow(
+          'pin',
+          locTitle,
+          sub: locSub,
+          iconColor: locIconColor,
+          badgeBg: locBadgeBg,
+          trailing: locTrailing,
+          onTap: () => app.studentDashboard.refreshLocationStatus(),
+        ),
+        InfoRow(
+          'face',
+          user?.faceIsLocked == true
+              ? 'Wajah terkunci'
+              : (user?.hasFaceProfile == true
+                  ? 'Wajah terdaftar'
+                  : 'Wajah belum terdaftar'),
+          sub: 'Jam server ${AppFmt.timeDot(app.studentDashboard.serverNow)}',
+          iconColor: C.darkGreen,
+          badgeBg: C.mintSoft,
+          trailing: Pill(
+            user?.hasFaceProfile == true ? 'Siap' : 'Daftar',
+            user?.hasFaceProfile == true ? C.mint : C.amberSoft,
+            null,
+            user?.hasFaceProfile == true ? C.darkGreen : C.ink,
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([
-        app,
-        app.studentDashboard,
-        app.studentHistory,
-      ]),
+      listenable: _mergedListenable,
       builder: (context, _) {
         final user = app.studentDashboard.user ?? app.auth.currentUser;
         final classes = app.studentDashboard.classes;
         final activeClass = app.activeOrFirstClass;
-        final summaries = app.studentHistory.summaries;
+        final classesError = app.studentDashboard.classesError;
         final hasOpenSession =
             classes.any((c) => c.sessionStatus == SessionStatus.open);
 
         var hadirTotal = 0;
         var izinTotal = 0;
         var alpaTotal = 0;
-        for (final s in summaries) {
+        for (final s in app.studentHistory.summaries) {
           hadirTotal += s.hadirCount + s.terlambatCount;
           izinTotal += s.sakitCount + s.izinCount;
           alpaTotal += s.alpaCount;
-        }
-
-        final eval = app.studentDashboard.locationEvaluation;
-        final locError = app.studentDashboard.locationError;
-        final isCheckingLoc = app.studentDashboard.isCheckingLocation;
-
-        final String locTitle;
-        final String locSub;
-        final Widget locTrailing;
-        final Color locBadgeBg;
-        final Color locIconColor;
-        if (isCheckingLoc) {
-          locTitle = 'Memeriksa lokasi kampus...';
-          locSub = 'Mengambil koordinat GPS & cek keamanan perangkat';
-          locTrailing = const Pill('Cek', C.amberSoft);
-          locBadgeBg = C.amberSoft;
-          locIconColor = C.ink;
-        } else if (eval != null) {
-          locTitle = eval.isValid
-              ? 'Di dalam area kampus'
-              : 'Di luar area / diblokir';
-          locSub = eval.isValid
-              ? 'Akurasi ${eval.accuracyMeters.toStringAsFixed(0)} m · ${eval.distanceMeters.toStringAsFixed(0)} m · Tanpa Fake GPS'
-              : eval.message;
-          locTrailing = eval.isValid
-              ? const Pill('Valid', C.mint, null, C.darkGreen, C.darkGreen)
-              : const Pill('Gagal', C.bad, null, C.red, C.red);
-          locBadgeBg = eval.isValid ? C.mintSoft : C.badSoft;
-          locIconColor = eval.isValid ? C.darkGreen : C.red;
-        } else if (locError != null) {
-          locTitle = 'Lokasi belum terverifikasi';
-          locSub = locError;
-          locTrailing = const Pill('Cek', C.amberSoft);
-          locBadgeBg = C.amberSoft;
-          locIconColor = C.ink;
-        } else {
-          locTitle = 'Status lokasi kampus';
-          locSub = 'Ketuk untuk memeriksa GPS & keamanan perangkat';
-          locTrailing = const Pill('Cek', C.mintSoft);
-          locBadgeBg = C.mintSoft;
-          locIconColor = C.darkGreen;
         }
 
         final remainingClasses = activeClass == null
@@ -167,171 +377,16 @@ class _HomeScreenState extends State<HomeScreen> {
           nav: const BottomMenu.student('Beranda'),
           onRefresh: () => app.loadStudentData(),
           children: [
-            Row(
-              children: [
-                AvatarBadge(user?.fullName ?? 'Mahasiswa', size: 46),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      T(
-                        'Halo, ${user?.fullName ?? 'Mahasiswa'}',
-                        size: 17.5,
-                        weight: bold,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      T(
-                        '${user?.studyProgram ?? 'Teknik Informatika'} · Semester ${user?.activeSemester ?? 4}',
-                        size: 12,
-                        color: C.muted,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Material(
-                  color: C.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                    side: const BorderSide(color: C.line),
-                  ),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => go(context, 'Notifikasi'),
-                    child: SizedBox(
-                      width: 42,
-                      height: 42,
-                      child: Stack(
-                        alignment: Alignment.center,
-                        children: [
-                          const Ic('bell', size: 20),
-                          if (hasOpenSession)
-                            Positioned(
-                              right: 9,
-                              top: 9,
-                              child: Container(
-                                width: 8,
-                                height: 8,
-                                decoration: BoxDecoration(
-                                  color: C.orange,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: C.white,
-                                    width: 1.5,
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            if (activeClass != null)
-              AppCard(
-                color: C.mintSoft,
-                border: C.green.withAlpha(140),
-                padding: 16,
-                gap: 10,
-                [
-                  Row(
-                    children: [
-                      Pill(
-                        activeClass.hasSubmittedAttendance
-                            ? 'Tercatat: ${activeClass.myAttendanceStatus.displayName}'
-                            : activeClass.sessionStatus.displayName,
-                        activeClass.hasSubmittedAttendance
-                            ? C.white
-                            : (activeClass.sessionStatus == SessionStatus.open
-                                ? C.yellow
-                                : C.white),
-                        null,
-                        C.ink,
-                        activeClass.hasSubmittedAttendance
-                            ? C.darkGreen
-                            : (activeClass.sessionStatus == SessionStatus.open
-                                ? C.orange
-                                : C.muted),
-                      ),
-                      const Spacer(),
-                      T(
-                        activeClass.classGroup,
-                        size: 12,
-                        weight: semi,
-                        color: C.darkGreen,
-                      ),
-                    ],
-                  ),
-                  T(activeClass.courseName, size: 19, weight: bold),
-                  Row(
-                    children: [
-                      const Ic('clock', size: 15, color: C.muted),
-                      const SizedBox(width: 6),
-                      T(
-                        activeClass.scheduleTimeLabel,
-                        size: 12.5,
-                        color: C.inkSoft,
-                      ),
-                      const SizedBox(width: 12),
-                      const Ic('pin', size: 15, color: C.muted),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: T(
-                          activeClass.location.name,
-                          size: 12.5,
-                          color: C.inkSoft,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ],
-                  ),
-                  if (activeClass.hasSubmittedAttendance)
-                    Btn.outline('Lihat detail kuliah', () {
-                      app.selectedClass = activeClass;
-                      go(context, 'DetailKuliah');
-                    })
-                  else
-                    Btn('Presensi sekarang', () {
-                      app.selectedClass = activeClass;
-                      app.remainingFaceAttempts = 3;
-                      go(context, 'Presensi');
-                    }, icon: 'face'),
-                ],
-              )
-            else
-              AppCard(
-                color: C.mintSoft,
-                border: C.mint,
-                padding: 16,
-                gap: 10,
-                [
-                  left(const Pill('Jadwal hari ini', C.yellow)),
-                  T(
-                    app.studentDashboard.isLoadingClasses
-                        ? 'Memuat jadwal kuliah...'
-                        : 'Belum ada jadwal kuliah aktif',
-                    size: 17.5,
-                    weight: bold,
-                  ),
-                  const T(
-                    'Tarik ke bawah atau muat ulang untuk melihat sesi terbaru.',
-                    size: 13,
-                    color: C.muted,
-                  ),
-                  Btn.outline(
-                    'Muat ulang',
-                    () => app.loadStudentData(),
-                    icon: 'refresh',
-                  ),
-                ],
+            _buildHeader(context, user, hasOpenSession),
+            if (classesError != null)
+              NoticeBanner(
+                classesError,
+                icon: 'info',
+                color: C.badSoft,
+                border: C.bad,
+                iconColor: C.red,
               ),
+            _buildActiveClassCard(context, app, activeClass),
             Row(
               children: [
                 _stat('$hadirTotal', 'Hadir', C.green, C.mintSoft),
@@ -341,40 +396,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 _stat('$alpaTotal', 'Alpa', C.orange, C.badSoft),
               ],
             ),
-            AppCard(
-              divided: true,
-              padding: 12,
-              gap: 8,
-              [
-                InfoRow(
-                  'pin',
-                  locTitle,
-                  sub: locSub,
-                  iconColor: locIconColor,
-                  badgeBg: locBadgeBg,
-                  trailing: locTrailing,
-                  onTap: () => app.studentDashboard.refreshLocationStatus(),
-                ),
-                InfoRow(
-                  'face',
-                  user?.faceIsLocked == true
-                      ? 'Wajah terkunci'
-                      : (user?.hasFaceProfile == true
-                          ? 'Wajah terdaftar'
-                          : 'Wajah belum terdaftar'),
-                  sub:
-                      'Jam server ${AppFmt.timeDot(app.studentDashboard.serverNow)}',
-                  iconColor: C.darkGreen,
-                  badgeBg: C.mintSoft,
-                  trailing: Pill(
-                    user?.hasFaceProfile == true ? 'Siap' : 'Daftar',
-                    user?.hasFaceProfile == true ? C.mint : C.amberSoft,
-                    null,
-                    user?.hasFaceProfile == true ? C.darkGreen : C.ink,
-                  ),
-                ),
-              ],
-            ),
+            _buildLocationAndFaceCard(app, user),
             SectionHeader(
               'Berikutnya hari ini',
               trailing: remainingClasses.isNotEmpty
@@ -410,13 +432,15 @@ class NotificationScreen extends StatefulWidget {
 
 class _NotificationScreenState extends State<NotificationScreen> {
   bool _loaded = false;
+  late Listenable _mergedListenable;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final app = AppScope.of(context);
+    _mergedListenable = Listenable.merge([app, app.studentDashboard]);
     if (!_loaded) {
       _loaded = true;
-      final app = AppScope.of(context);
       if (app.auth.isAuthenticated && app.notifications.isEmpty) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) app.loadNotifications();
@@ -429,7 +453,7 @@ class _NotificationScreenState extends State<NotificationScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([app, app.studentDashboard]),
+      listenable: _mergedListenable,
       builder: (context, _) {
         final openClasses = app.studentDashboard.classes
             .where((c) => c.sessionStatus == SessionStatus.open)

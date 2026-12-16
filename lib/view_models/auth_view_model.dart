@@ -72,8 +72,8 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> logout() async {
-    await _authRepository.logout();
+  Future<void> logout({bool revokeRemote = true}) async {
+    await _authRepository.logout(revokeRemote: revokeRemote);
     _errorMessage = null;
     _errorCode = null;
     notifyListeners();

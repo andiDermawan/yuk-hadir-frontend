@@ -12,13 +12,13 @@ import 'image_preprocessing_isolate.dart';
 class DetectedFaceFrame {
   const DetectedFaceFrame({
     required this.observation,
-    required this.primaryFaceBoundingBox,
-    required this.preprocessRequest,
+    this.primaryFaceBoundingBox,
+    this.rotation,
   });
 
   final FaceObservation observation;
   final Rect? primaryFaceBoundingBox;
-  final FacePreprocessRequest? preprocessRequest;
+  final InputImageRotation? rotation;
 }
 
 /// Wrapper Google ML Kit Face Detection + konverter frame kamera ke [InputImage].
@@ -59,16 +59,12 @@ class FaceDetectorService {
     if (rotation == null) {
       return const DetectedFaceFrame(
         observation: FaceObservation(faceCount: 0, faceWidthRatio: 0),
-        primaryFaceBoundingBox: null,
-        preprocessRequest: null,
       );
     }
     final inputImage = _buildInputImage(image, rotation);
     if (inputImage == null) {
       return const DetectedFaceFrame(
         observation: FaceObservation(faceCount: 0, faceWidthRatio: 0),
-        primaryFaceBoundingBox: null,
-        preprocessRequest: null,
       );
     }
 
@@ -76,8 +72,6 @@ class FaceDetectorService {
     if (faces.isEmpty) {
       return const DetectedFaceFrame(
         observation: FaceObservation(faceCount: 0, faceWidthRatio: 0),
-        primaryFaceBoundingBox: null,
-        preprocessRequest: null,
       );
     }
 
@@ -87,8 +81,6 @@ class FaceDetectorService {
           faceCount: faces.length,
           faceWidthRatio: 0.4,
         ),
-        primaryFaceBoundingBox: null,
-        preprocessRequest: null,
       );
     }
 
@@ -102,27 +94,6 @@ class FaceDetectorService {
         ? (face.boundingBox.width / rotatedWidth).clamp(0.0, 1.0)
         : 0.0;
 
-    final rawFormat = _resolveRawFormat(image);
-    final preprocessReq = rawFormat == null
-        ? null
-        : FacePreprocessRequest(
-            format: rawFormat,
-            width: image.width,
-            height: image.height,
-            rotationDegrees: Platform.isIOS ? 0 : rotation.rawValue,
-            boundingBox: face.boundingBox,
-            planeBytes: image.planes
-                .map((p) => Uint8List.fromList(p.bytes))
-                .toList(growable: false),
-            planeBytesPerRow: image.planes
-                .map((p) => p.bytesPerRow)
-                .toList(growable: false),
-            planeBytesPerPixel: image.planes
-                .map((p) => p.bytesPerPixel)
-                .toList(growable: false),
-            mirrorHorizontally: false,
-          );
-
     return DetectedFaceFrame(
       observation: FaceObservation(
         faceCount: 1,
@@ -135,7 +106,33 @@ class FaceDetectorService {
         smilingProbability: face.smilingProbability,
       ),
       primaryFaceBoundingBox: face.boundingBox,
-      preprocessRequest: preprocessReq,
+      rotation: rotation,
+    );
+  }
+
+  /// Menyalin buffer plane kamera ke payload Isolate hanya saat frame benar-benar siap diekstrak.
+  FacePreprocessRequest? createPreprocessRequest({
+    required CameraImage image,
+    required Rect boundingBox,
+    required InputImageRotation rotation,
+  }) {
+    final rawFormat = _resolveRawFormat(image);
+    if (rawFormat == null) return null;
+    return FacePreprocessRequest(
+      format: rawFormat,
+      width: image.width,
+      height: image.height,
+      rotationDegrees: Platform.isIOS ? 0 : rotation.rawValue,
+      boundingBox: boundingBox,
+      planeBytes: image.planes
+          .map((p) => Uint8List.fromList(p.bytes))
+          .toList(growable: false),
+      planeBytesPerRow: image.planes
+          .map((p) => p.bytesPerRow)
+          .toList(growable: false),
+      planeBytesPerPixel: image.planes
+          .map((p) => p.bytesPerPixel)
+          .toList(growable: false),
     );
   }
 

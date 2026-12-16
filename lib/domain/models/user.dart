@@ -1,4 +1,4 @@
-/// Peran pengguna dalam sistem Hadira.
+/// Peran pengguna dalam sistem YUKHADIR!.
 enum UserRole {
   mahasiswa,
   dosen;

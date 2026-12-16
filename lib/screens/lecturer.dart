@@ -15,24 +15,6 @@ final Map<String, WidgetBuilder> lecturerScreens = {
   'DetailSurat': (_) => const LetterDetailScreen(),
 };
 
-Color _rosterColor(AttendanceStatus status) => switch (status) {
-      AttendanceStatus.hadir => C.mint,
-      AttendanceStatus.terlambat ||
-      AttendanceStatus.sakit ||
-      AttendanceStatus.izin =>
-        C.amberSoft,
-      AttendanceStatus.alpa || AttendanceStatus.belumAbsen => C.badSoft,
-    };
-
-Color _rosterDotColor(AttendanceStatus status) => switch (status) {
-      AttendanceStatus.hadir => C.darkGreen,
-      AttendanceStatus.terlambat ||
-      AttendanceStatus.sakit ||
-      AttendanceStatus.izin =>
-        C.amber,
-      AttendanceStatus.alpa || AttendanceStatus.belumAbsen => C.red,
-    };
-
 class ClassesScreen extends StatefulWidget {
   const ClassesScreen({super.key});
 
@@ -42,13 +24,16 @@ class ClassesScreen extends StatefulWidget {
 
 class _ClassesScreenState extends State<ClassesScreen> {
   bool _loaded = false;
+  late Listenable _mergedListenable;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final app = AppScope.of(context);
+    _mergedListenable =
+        Listenable.merge([app.lecturerDashboard, app.lecturerLeave]);
     if (!_loaded) {
       _loaded = true;
-      final app = AppScope.of(context);
       if (app.auth.isAuthenticated &&
           app.lecturerDashboard.classes.isEmpty &&
           !app.lecturerDashboard.isLoading) {
@@ -132,7 +117,7 @@ class _ClassesScreenState extends State<ClassesScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     return ListenableBuilder(
-      listenable: Listenable.merge([app.lecturerDashboard, app.lecturerLeave]),
+      listenable: _mergedListenable,
       builder: (context, _) {
         final user = app.auth.currentUser;
         final classes = app.lecturerDashboard.classes;
@@ -510,7 +495,7 @@ class _MonitorScreenState extends State<MonitorScreen> {
             AvatarBadge(
               item.fullName,
               size: 40,
-              color: _rosterColor(item.status),
+              color: attendanceStatusBgColor(item.status),
               textColor: C.ink,
             ),
             const SizedBox(width: 12),
@@ -531,15 +516,204 @@ class _MonitorScreenState extends State<MonitorScreen> {
             const SizedBox(width: 8),
             Pill(
               item.status.displayName,
-              _rosterColor(item.status),
+              attendanceStatusBgColor(item.status),
               null,
               C.ink,
-              _rosterDotColor(item.status),
+              attendanceStatusDotColor(item.status),
             ),
           ],
         ),
       ],
     );
+  }
+
+  Widget _buildSummaryCard(
+    AppState app,
+    TodayClassSchedule? cls,
+    AttendanceSession? session,
+    List<SessionStudentRosterItem> roster,
+  ) {
+    final hadirCount = roster
+        .where((r) =>
+            r.status == AttendanceStatus.hadir ||
+            r.status == AttendanceStatus.terlambat)
+        .length;
+    final izinCount = roster
+        .where((r) =>
+            r.status == AttendanceStatus.izin ||
+            r.status == AttendanceStatus.sakit)
+        .length;
+    final belumCount = roster
+        .where((r) =>
+            r.status == AttendanceStatus.belumAbsen ||
+            r.status == AttendanceStatus.alpa)
+        .length;
+    final totalCount =
+        roster.isNotEmpty ? roster.length : (cls?.enrolledStudentCount ?? 0);
+    final progress = totalCount > 0 ? hadirCount / totalCount : 0.0;
+
+    final String sessionInfo;
+    if (session == null) {
+      sessionInfo = 'Sesi belum dibuka';
+    } else if (session.status == SessionStatus.open &&
+        session.closesAt != null) {
+      final minsLeft = session.closesAt!
+          .difference(app.locator.serverTimeService.nowUtc)
+          .inMinutes
+          .clamp(0, 999);
+      sessionInfo =
+          'Sesi dibuka · sisa $minsLeft menit · $hadirCount dari $totalCount hadir';
+    } else {
+      sessionInfo = 'Sesi ditutup · $hadirCount dari $totalCount hadir';
+    }
+
+    return AppCard(
+      color: C.mintSoft,
+      border: C.green.withAlpha(140),
+      gap: 10,
+      [
+        Row(
+          children: [
+            Expanded(
+              child: T(
+                '${cls?.courseName ?? 'Mata Kuliah'} · ${cls?.classGroup ?? ''}',
+                size: 15.5,
+                weight: bold,
+              ),
+            ),
+            Pill(
+              session?.status == SessionStatus.open ? 'Aktif' : 'Selesai',
+              session?.status == SessionStatus.open ? C.yellow : C.white,
+              null,
+              C.ink,
+              session?.status == SessionStatus.open ? C.orange : C.muted,
+            ),
+          ],
+        ),
+        T(sessionInfo, size: 12.5, color: C.inkSoft),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(999),
+          child: LinearProgressIndicator(
+            value: progress.clamp(0.0, 1.0),
+            minHeight: 8,
+            color: C.darkGreen,
+            backgroundColor: C.white,
+          ),
+        ),
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            T('Hadir: $hadirCount',
+                size: 11.5, weight: semi, color: C.darkGreen),
+            T('Izin/Sakit: $izinCount',
+                size: 11.5, weight: semi, color: C.inkSoft),
+            T('Belum: $belumCount', size: 11.5, weight: semi, color: C.red),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFilterChips() => Row(
+        children: spaced([
+          for (final f in const ['Semua', 'Hadir', 'Belum'])
+            Material(
+              color: _filter == f ? C.amber : C.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(999),
+                side: BorderSide(
+                  color: _filter == f ? C.amber : C.line,
+                ),
+              ),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(999),
+                onTap: () => setState(() => _filter = f),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 7,
+                  ),
+                  child: T(
+                    f,
+                    size: 12.5,
+                    weight: _filter == f ? bold : semi,
+                    color: _filter == f ? C.ink : C.muted,
+                  ),
+                ),
+              ),
+            ),
+        ], 8),
+      );
+
+  List<Widget> _buildRosterSection(
+    AppState app,
+    List<SessionStudentRosterItem> roster,
+  ) {
+    if (app.lecturerDashboard.isLoading && roster.isEmpty) {
+      return const [
+        AppCard([
+          InfoRow(
+            'clock',
+            'Memuat daftar mahasiswa...',
+            iconColor: C.muted,
+            badgeBg: C.mintSoft,
+          ),
+        ]),
+      ];
+    }
+    final filtered = roster.where((item) {
+      if (_filter == 'Hadir') {
+        return item.status == AttendanceStatus.hadir ||
+            item.status == AttendanceStatus.terlambat;
+      }
+      if (_filter == 'Belum') {
+        return item.status == AttendanceStatus.belumAbsen ||
+            item.status == AttendanceStatus.alpa;
+      }
+      return true;
+    }).toList();
+
+    if (filtered.isEmpty) {
+      return const [
+        AppCard([
+          InfoRow(
+            'user',
+            'Belum ada data mahasiswa pada filter ini',
+            iconColor: C.muted,
+            badgeBg: C.paper,
+          ),
+        ]),
+      ];
+    }
+    return [for (final item in filtered) _student(item)];
+  }
+
+  Future<void> _closeSession(
+    BuildContext context,
+    AppState app,
+    AttendanceSession session,
+  ) async {
+    final confirmed = await confirmDialog(
+      context,
+      title: 'Tutup sesi presensi?',
+      message:
+          'Mahasiswa yang belum presensi akan otomatis tercatat Tanpa Keterangan.',
+      confirmLabel: 'Ya, tutup sesi',
+      confirmColor: C.badSoft,
+      confirmTextColor: C.red,
+    );
+    if (!confirmed || !context.mounted) return;
+    final ok = await app.lecturerDashboard.closeSession(session.id);
+    if (!context.mounted) return;
+    if (ok) {
+      go(context, 'DosenKelas');
+    } else {
+      toast(
+        context,
+        app.lecturerDashboard.errorMessage ?? 'Gagal menutup sesi.',
+      );
+    }
   }
 
   @override
@@ -551,51 +725,6 @@ class _MonitorScreenState extends State<MonitorScreen> {
         final cls = _resolveClass(app);
         final session = cls?.session;
         final roster = app.lecturerDashboard.roster;
-        final hadirCount = roster
-            .where((r) =>
-                r.status == AttendanceStatus.hadir ||
-                r.status == AttendanceStatus.terlambat)
-            .length;
-        final izinCount = roster
-            .where((r) =>
-                r.status == AttendanceStatus.izin ||
-                r.status == AttendanceStatus.sakit)
-            .length;
-        final belumCount = roster
-            .where((r) =>
-                r.status == AttendanceStatus.belumAbsen ||
-                r.status == AttendanceStatus.alpa)
-            .length;
-        final totalCount =
-            roster.isNotEmpty ? roster.length : (cls?.enrolledStudentCount ?? 0);
-        final progress = totalCount > 0 ? hadirCount / totalCount : 0.0;
-
-        final filteredRoster = roster.where((item) {
-          if (_filter == 'Hadir') {
-            return item.status == AttendanceStatus.hadir ||
-                item.status == AttendanceStatus.terlambat;
-          }
-          if (_filter == 'Belum') {
-            return item.status == AttendanceStatus.belumAbsen ||
-                item.status == AttendanceStatus.alpa;
-          }
-          return true;
-        }).toList();
-
-        final String sessionInfo;
-        if (session == null) {
-          sessionInfo = 'Sesi belum dibuka';
-        } else if (session.status == SessionStatus.open &&
-            session.closesAt != null) {
-          final minsLeft = session.closesAt!
-              .difference(app.locator.serverTimeService.nowUtc)
-              .inMinutes
-              .clamp(0, 999);
-          sessionInfo =
-              'Sesi dibuka · sisa $minsLeft menit · $hadirCount dari $totalCount hadir';
-        } else {
-          sessionInfo = 'Sesi ditutup · $hadirCount dari $totalCount hadir';
-        }
 
         return Screen(
           title: 'Monitoring sesi',
@@ -605,110 +734,9 @@ class _MonitorScreenState extends State<MonitorScreen> {
               ? null
               : () => app.lecturerDashboard.loadSessionRoster(session.id),
           children: [
-            AppCard(
-              color: C.mintSoft,
-              border: C.green.withAlpha(140),
-              gap: 10,
-              [
-                Row(
-                  children: [
-                    Expanded(
-                      child: T(
-                        '${cls?.courseName ?? 'Mata Kuliah'} · ${cls?.classGroup ?? ''}',
-                        size: 15.5,
-                        weight: bold,
-                      ),
-                    ),
-                    Pill(
-                      session?.status == SessionStatus.open
-                          ? 'Aktif'
-                          : 'Selesai',
-                      session?.status == SessionStatus.open
-                          ? C.yellow
-                          : C.white,
-                      null,
-                      C.ink,
-                      session?.status == SessionStatus.open
-                          ? C.orange
-                          : C.muted,
-                    ),
-                  ],
-                ),
-                T(sessionInfo, size: 12.5, color: C.inkSoft),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: progress.clamp(0.0, 1.0),
-                    minHeight: 8,
-                    color: C.darkGreen,
-                    backgroundColor: C.white,
-                  ),
-                ),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 4,
-                  children: [
-                    T('Hadir: $hadirCount',
-                        size: 11.5, weight: semi, color: C.darkGreen),
-                    T('Izin/Sakit: $izinCount',
-                        size: 11.5, weight: semi, color: C.inkSoft),
-                    T('Belum: $belumCount',
-                        size: 11.5, weight: semi, color: C.red),
-                  ],
-                ),
-              ],
-            ),
-            if (roster.isNotEmpty)
-              Row(
-                children: spaced([
-                  for (final f in const ['Semua', 'Hadir', 'Belum'])
-                    Material(
-                      color: _filter == f ? C.amber : C.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(999),
-                        side: BorderSide(
-                          color: _filter == f ? C.amber : C.line,
-                        ),
-                      ),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(999),
-                        onTap: () => setState(() => _filter = f),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 7,
-                          ),
-                          child: T(
-                            f,
-                            size: 12.5,
-                            weight: _filter == f ? bold : semi,
-                            color: _filter == f ? C.ink : C.muted,
-                          ),
-                        ),
-                      ),
-                    ),
-                ], 8),
-              ),
-            if (app.lecturerDashboard.isLoading && roster.isEmpty)
-              const AppCard([
-                InfoRow(
-                  'clock',
-                  'Memuat daftar mahasiswa...',
-                  iconColor: C.muted,
-                  badgeBg: C.mintSoft,
-                ),
-              ])
-            else if (filteredRoster.isEmpty)
-              const AppCard([
-                InfoRow(
-                  'user',
-                  'Belum ada data mahasiswa pada filter ini',
-                  iconColor: C.muted,
-                  badgeBg: C.paper,
-                ),
-              ])
-            else
-              for (final item in filteredRoster) _student(item),
+            _buildSummaryCard(app, cls, session, roster),
+            if (roster.isNotEmpty) _buildFilterChips(),
+            ..._buildRosterSection(app, roster),
             gapFill,
             if (session != null) ...[
               Btn('Catat manual', () {
@@ -722,30 +750,7 @@ class _MonitorScreenState extends State<MonitorScreen> {
                       : 'Tutup sesi',
                   app.lecturerDashboard.isActionBusy
                       ? null
-                      : () async {
-                          final confirmed = await confirmDialog(
-                            context,
-                            title: 'Tutup sesi presensi?',
-                            message:
-                                'Mahasiswa yang belum presensi akan otomatis tercatat Tanpa Keterangan.',
-                            confirmLabel: 'Ya, tutup sesi',
-                            confirmColor: C.badSoft,
-                            confirmTextColor: C.red,
-                          );
-                          if (!confirmed || !context.mounted) return;
-                          final ok = await app.lecturerDashboard
-                              .closeSession(session.id);
-                          if (!context.mounted) return;
-                          if (ok) {
-                            go(context, 'DosenKelas');
-                          } else {
-                            toast(
-                              context,
-                              app.lecturerDashboard.errorMessage ??
-                                  'Gagal menutup sesi.',
-                            );
-                          }
-                        },
+                      : () => _closeSession(context, app, session),
                   border: C.orange,
                   textColor: C.red,
                   isLoading: app.lecturerDashboard.isActionBusy,

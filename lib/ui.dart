@@ -1,5 +1,6 @@
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import 'domain/models/attendance_session.dart';
 import 'icons.dart';
 import 'nav.dart';
 import 'theme.dart';
@@ -1296,3 +1297,21 @@ Future<bool> confirmDialog(
   );
   return result ?? false;
 }
+
+Color attendanceStatusBgColor(AttendanceStatus status) => switch (status) {
+      AttendanceStatus.hadir => C.mint,
+      AttendanceStatus.terlambat ||
+      AttendanceStatus.izin ||
+      AttendanceStatus.sakit =>
+        C.amberSoft,
+      AttendanceStatus.alpa || AttendanceStatus.belumAbsen => C.badSoft,
+    };
+
+Color attendanceStatusDotColor(AttendanceStatus status) => switch (status) {
+      AttendanceStatus.hadir => C.darkGreen,
+      AttendanceStatus.terlambat ||
+      AttendanceStatus.izin ||
+      AttendanceStatus.sakit =>
+        C.amber,
+      AttendanceStatus.alpa || AttendanceStatus.belumAbsen => C.red,
+    };

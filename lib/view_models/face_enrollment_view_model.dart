@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
@@ -151,9 +152,17 @@ class FaceEnrollmentViewModel extends ChangeNotifier {
       _stabilityProgress = evaluation.stabilityProgress;
       _guidanceMessage = evaluation.message;
 
-      if (evaluation.isCaptured && detected.preprocessRequest != null) {
+      if (evaluation.isCaptured &&
+          detected.primaryFaceBoundingBox != null &&
+          detected.rotation != null) {
+        final request = _faceDetectorService.createPreprocessRequest(
+          image: image,
+          boundingBox: detected.primaryFaceBoundingBox!,
+          rotation: detected.rotation!,
+        );
+        if (request == null) return;
         final embedding = await _faceRecognizerService.extractEmbedding(
-          detected.preprocessRequest!,
+          request,
         );
         _capturedEmbeddings.add(embedding);
         _poseIndex++;
@@ -209,14 +218,9 @@ class FaceEnrollmentViewModel extends ChangeNotifier {
 
   /// Menghentikan sementara stream kamera saat aplikasi ke background.
   Future<void> pauseCamera() async {
-    await _stopStreamSafely();
     final controller = _cameraController;
     _cameraController = null;
-    if (controller != null) {
-      try {
-        await controller.dispose();
-      } catch (_) {}
-    }
+    await _disposeControllerSafely(controller);
     if (!_isDisposed) {
       notifyListeners();
     }
@@ -243,12 +247,29 @@ class FaceEnrollmentViewModel extends ChangeNotifier {
     }
   }
 
+  Future<void> _disposeControllerSafely(CameraController? controller) async {
+    if (controller == null) return;
+    if (controller.value.isStreamingImages) {
+      try {
+        await controller.stopImageStream();
+      } catch (_) {}
+    }
+    try {
+      await controller.dispose();
+    } catch (_) {}
+  }
+
+  Future<void> _releaseAll(CameraController? controller) async {
+    await _disposeControllerSafely(controller);
+    await _faceDetectorService.dispose();
+  }
+
   @override
   void dispose() {
     _isDisposed = true;
-    _stopStreamSafely();
-    _cameraController?.dispose();
-    _faceDetectorService.dispose();
+    final controller = _cameraController;
+    _cameraController = null;
+    unawaited(_releaseAll(controller));
     super.dispose();
   }
 }

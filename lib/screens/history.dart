@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../app/app_state.dart';
 import '../app/formatters.dart';
 import '../domain/models/attendance_record.dart';
-import '../domain/models/attendance_session.dart';
 import '../ui.dart';
 import 'attendance.dart';
 
@@ -10,24 +9,6 @@ final Map<String, WidgetBuilder> historyScreens = {
   'Riwayat': (_) => const HistoryScreen(),
   'DetailRiwayat': (_) => const HistoryDetailScreen(),
 };
-
-Color _statusColor(AttendanceStatus status) => switch (status) {
-      AttendanceStatus.hadir => C.mint,
-      AttendanceStatus.terlambat ||
-      AttendanceStatus.izin ||
-      AttendanceStatus.sakit =>
-        C.amberSoft,
-      AttendanceStatus.alpa || AttendanceStatus.belumAbsen => C.badSoft,
-    };
-
-Color _statusDotColor(AttendanceStatus status) => switch (status) {
-      AttendanceStatus.hadir => C.darkGreen,
-      AttendanceStatus.terlambat ||
-      AttendanceStatus.izin ||
-      AttendanceStatus.sakit =>
-        C.amber,
-      AttendanceStatus.alpa || AttendanceStatus.belumAbsen => C.red,
-    };
 
 class HistoryScreen extends StatefulWidget {
   const HistoryScreen({super.key});
@@ -160,14 +141,14 @@ class _HistoryScreenState extends State<HistoryScreen> {
                       r.courseName,
                       sub:
                           '${AppFmt.shortDateTime(r.recordedAt)} · ${r.meetingLabel}',
-                      iconColor: _statusDotColor(r.status),
-                      badgeBg: _statusColor(r.status),
+                      iconColor: attendanceStatusDotColor(r.status),
+                      badgeBg: attendanceStatusBgColor(r.status),
                       trailing: Pill(
                         r.status.displayName,
-                        _statusColor(r.status),
+                        attendanceStatusBgColor(r.status),
                         null,
                         C.ink,
-                        _statusDotColor(r.status),
+                        attendanceStatusDotColor(r.status),
                       ),
                     ),
                   ],
@@ -201,10 +182,10 @@ class HistoryDetailScreen extends StatelessWidget {
       left(
         Pill(
           badgeText,
-          rec != null ? _statusColor(rec.status) : C.mint,
+          rec != null ? attendanceStatusBgColor(rec.status) : C.mint,
           null,
           C.ink,
-          rec != null ? _statusDotColor(rec.status) : C.darkGreen,
+          rec != null ? attendanceStatusDotColor(rec.status) : C.darkGreen,
         ),
       ),
       AttendanceSummaryCard(record: rec),

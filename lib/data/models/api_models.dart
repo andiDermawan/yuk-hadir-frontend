@@ -110,7 +110,7 @@ class AttendSessionRequest {
   };
 }
 
-/// Mapper JSON untuk model domain Hadira.
+/// Mapper JSON untuk model domain YUKHADIR!.
 abstract final class ApiJsonMapper {
   static User userFromJson(Map<String, dynamic> json) {
     return User(
