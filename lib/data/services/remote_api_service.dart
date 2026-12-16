@@ -187,9 +187,13 @@ class RemoteApiService implements ApiService {
   Future<List<TodayClassSchedule>> getStudentTodayClasses({
     required String accessToken,
     required String deviceId,
+    int? dayOfWeek,
   }) => _guard(() async {
     final response = await _dio.get<Map<String, dynamic>>(
       '/classes/today',
+      queryParameters: dayOfWeek != null
+          ? <String, dynamic>{'day_of_week': dayOfWeek}
+          : null,
       options: _authOptions(accessToken, deviceId),
     );
     final data = response.data!;

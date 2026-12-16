@@ -583,7 +583,7 @@ class AttendanceSummaryCard extends StatelessWidget {
         [
           InfoRow(
             'cal',
-            'Pemrograman Mobile',
+            'Mata Kuliah',
             sub: 'Menunggu data presensi',
             iconColor: C.darkGreen,
             badgeBg: C.mintSoft,

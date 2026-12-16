@@ -14,10 +14,13 @@ class AttendanceRepository {
   final ApiService _apiService;
   final AuthRepository _authRepository;
 
-  Future<List<TodayClassSchedule>> getStudentTodayClasses() async {
+  Future<List<TodayClassSchedule>> getStudentTodayClasses({
+    int? dayOfWeek,
+  }) async {
     return _apiService.getStudentTodayClasses(
       accessToken: _authRepository.requireToken(),
       deviceId: await _authRepository.requireDeviceId(),
+      dayOfWeek: dayOfWeek,
     );
   }
 

@@ -68,6 +68,7 @@ abstract class ApiService {
   Future<List<TodayClassSchedule>> getStudentTodayClasses({
     required String accessToken,
     required String deviceId,
+    int? dayOfWeek,
   });
 
   Future<SessionChallenge> requestSessionChallenge({

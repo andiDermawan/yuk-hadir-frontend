@@ -30,6 +30,8 @@ class StudentDashboardViewModel extends ChangeNotifier {
   String? _classesError;
   String? _locationError;
   List<TodayClassSchedule> _classes = const <TodayClassSchedule>[];
+  final Map<int, List<TodayClassSchedule>> _classesByDay =
+      <int, List<TodayClassSchedule>>{};
   LocationEvaluation? _locationEvaluation;
   DeviceSecurityStatus? _deviceSecurity;
 
@@ -39,6 +41,11 @@ class StudentDashboardViewModel extends ChangeNotifier {
   String? get classesError => _classesError;
   String? get locationError => _locationError;
   List<TodayClassSchedule> get classes => _classes;
+  List<TodayClassSchedule> classesForDay(int dayOfWeek) {
+    final todayDow = serverNow.toLocal().weekday;
+    if (dayOfWeek == todayDow) return _classes;
+    return _classesByDay[dayOfWeek] ?? const <TodayClassSchedule>[];
+  }
   LocationEvaluation? get locationEvaluation => _locationEvaluation;
   DeviceSecurityStatus? get deviceSecurity => _deviceSecurity;
   DateTime get serverNow => _serverTimeService.now;
@@ -55,6 +62,29 @@ class StudentDashboardViewModel extends ChangeNotifier {
     try {
       await _authRepository.refreshProfile();
       _classes = await _attendanceRepository.getStudentTodayClasses();
+      _classesByDay[serverNow.toLocal().weekday] = _classes;
+    } catch (e) {
+      _classesError = 'Gagal memuat jadwal kelas: $e';
+    } finally {
+      _isLoadingClasses = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> loadClassesForDay(int dayOfWeek) async {
+    if (dayOfWeek == serverNow.toLocal().weekday) {
+      await loadTodayClasses();
+      return;
+    }
+    _isLoadingClasses = true;
+    _classesError = null;
+    notifyListeners();
+
+    try {
+      _classesByDay[dayOfWeek] =
+          await _attendanceRepository.getStudentTodayClasses(
+        dayOfWeek: dayOfWeek,
+      );
     } catch (e) {
       _classesError = 'Gagal memuat jadwal kelas: $e';
     } finally {

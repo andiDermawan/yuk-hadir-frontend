@@ -566,7 +566,7 @@ class ScheduleScreen extends StatefulWidget {
 }
 
 class _ScheduleScreenState extends State<ScheduleScreen> {
-  String? _selectedDay;
+  int? _selectedDayOfWeek;
 
   Widget _course(BuildContext context, TodayClassSchedule cls) {
     final Color pillColor;
@@ -622,78 +622,91 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final now = app.studentDashboard.serverNow;
-    final todayShort = AppFmt.shortWeekday(now);
-    final defaultDay =
-        (todayShort == 'Sab' || todayShort == 'Min') ? 'Sen' : todayShort;
-    final activeDay = _selectedDay ?? defaultDay;
-    final monday = now.toLocal().subtract(
-          Duration(days: (now.toLocal().weekday - 1).clamp(0, 6)),
-        );
+    final localNow = now.toLocal();
+    final defaultDayOfWeek = localNow.weekday.clamp(1, 5);
+    final activeDayOfWeek = _selectedDayOfWeek ?? defaultDayOfWeek;
+    final monday = localNow.subtract(
+      Duration(days: (localNow.weekday - 1).clamp(0, 6)),
+    );
     final weekDays = [
       for (var i = 0; i < 5; i++)
         (
-          AppFmt.shortWeekday(monday.add(Duration(days: i))),
-          '${monday.add(Duration(days: i)).day}',
+          dayOfWeek: i + 1,
+          short: AppFmt.shortWeekday(monday.add(Duration(days: i))),
+          date: '${monday.add(Duration(days: i)).day}',
+          targetDate: monday.add(Duration(days: i)),
         ),
     ];
+    final activeDayMeta = weekDays[activeDayOfWeek - 1];
 
     return ListenableBuilder(
       listenable: app.studentDashboard,
       builder: (context, _) {
-        final classes = app.studentDashboard.classes;
-        final isTodaySelected = activeDay == defaultDay;
+        final classes = app.studentDashboard.classesForDay(activeDayOfWeek);
+        final isTodaySelected = activeDayOfWeek == localNow.weekday;
         return Screen(
           title: 'Jadwal kuliah',
           nav: const BottomMenu.student('Jadwal'),
-          onRefresh: () => app.studentDashboard.loadTodayClasses(),
+          onRefresh: () =>
+              app.studentDashboard.loadClassesForDay(activeDayOfWeek),
           children: [
             Row(
               children: spaced([
                 for (final d in weekDays)
                   Expanded(
                     child: AppCard(
-                      color: d.$1 == activeDay ? C.amber : C.white,
-                      border: d.$1 == activeDay ? C.amber : C.line,
+                      color: d.dayOfWeek == activeDayOfWeek ? C.amber : C.white,
+                      border: d.dayOfWeek == activeDayOfWeek ? C.amber : C.line,
                       padding: 10,
                       gap: 2,
-                      onTap: () => setState(() => _selectedDay = d.$1),
+                      onTap: () {
+                        setState(() => _selectedDayOfWeek = d.dayOfWeek);
+                        if (app.auth.isAuthenticated) {
+                          app.studentDashboard.loadClassesForDay(d.dayOfWeek);
+                        }
+                      },
                       [
                         T(
-                          d.$1,
+                          d.short,
                           size: 11.5,
                           weight: semi,
                           color: C.inkSoft,
                           align: TextAlign.center,
                         ),
-                        T(d.$2, size: 16, weight: bold, align: TextAlign.center),
+                        T(d.date, size: 16, weight: bold, align: TextAlign.center),
                       ],
                     ),
                   ),
               ], 8),
             ),
             SectionHeader(
-              isTodaySelected ? AppFmt.fullDate(now) : 'Hari $activeDay',
-              trailing: isTodaySelected && classes.isNotEmpty
+              isTodaySelected
+                  ? AppFmt.fullDate(now)
+                  : AppFmt.fullDate(activeDayMeta.targetDate),
+              trailing: classes.isNotEmpty
                   ? Pill('${classes.length} mata kuliah', C.mintSoft, null,
                       C.darkGreen)
                   : null,
             ),
-            if (!isTodaySelected)
+            if (app.studentDashboard.isLoadingClasses && classes.isEmpty)
               const AppCard([
                 InfoRow(
-                  'cal',
-                  'Menampilkan jadwal hari aktif',
-                  sub: 'Pilih hari ini untuk melihat daftar sesi presensi aktif',
+                  'clock',
+                  'Memuat jadwal kuliah...',
                   iconColor: C.muted,
-                  badgeBg: C.paper,
+                  badgeBg: C.mintSoft,
                 ),
               ])
             else if (classes.isEmpty)
-              const AppCard([
+              AppCard([
                 InfoRow(
                   'cal',
-                  'Belum ada jadwal hari ini',
-                  sub: 'Masuk sebagai mahasiswa untuk melihat jadwal aktif',
+                  isTodaySelected
+                      ? 'Belum ada jadwal hari ini'
+                      : 'Tidak ada jadwal pada hari ${activeDayMeta.short}',
+                  sub: app.auth.isAuthenticated
+                      ? 'Tidak ada mata kuliah terjadwal dari database untuk hari ini'
+                      : 'Masuk sebagai mahasiswa untuk melihat jadwal aktif',
                   iconColor: C.muted,
                   badgeBg: C.paper,
                 ),

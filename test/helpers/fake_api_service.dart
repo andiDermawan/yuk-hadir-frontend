@@ -462,6 +462,7 @@ class MockApiService implements ApiService {
   Future<List<TodayClassSchedule>> getStudentTodayClasses({
     required String accessToken,
     required String deviceId,
+    int? dayOfWeek,
   }) async {
     _serverNowUtc();
     final record = _requireAuth(accessToken, deviceId);
