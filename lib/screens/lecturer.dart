@@ -99,7 +99,7 @@ class _ClassesScreenState extends State<ClassesScreen> {
             const SizedBox(width: 6),
             Expanded(
               child: T(
-                cls.location.name,
+                cls.effectiveLocation.name,
                 size: 12.5,
                 color: C.inkSoft,
                 maxLines: 1,

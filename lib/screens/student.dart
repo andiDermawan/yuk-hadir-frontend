@@ -88,7 +88,7 @@ class _HomeScreenState extends State<HomeScreen> {
           InfoRow(
             'clock',
             cls.courseName,
-            sub: '${cls.scheduleTimeLabel} · ${cls.location.name}',
+            sub: '${cls.scheduleTimeLabel} · ${cls.effectiveLocation.name}',
             iconColor: C.darkGreen,
             badgeBg: C.mintSoft,
             trailing: chevron,
@@ -247,7 +247,7 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(width: 6),
             Expanded(
               child: T(
-                activeClass.location.name,
+                activeClass.effectiveLocation.name,
                 size: 12.5,
                 color: C.inkSoft,
                 maxLines: 1,
@@ -600,7 +600,7 @@ class _ScheduleScreenState extends State<ScheduleScreen> {
           'clock',
           cls.courseName,
           sub:
-              '${cls.scheduleTimeLabel} · ${cls.location.name} · ${cls.lecturerName}',
+              '${cls.scheduleTimeLabel} · ${cls.effectiveLocation.name} · ${cls.lecturerName}',
           iconColor: C.darkGreen,
           badgeBg: cls.sessionStatus == SessionStatus.open
               ? C.amberSoft
@@ -773,9 +773,9 @@ class CourseScreen extends StatelessWidget {
           ),
           InfoRow(
             'pin',
-            cls?.location.name ?? '-',
+            cls?.effectiveLocation.name ?? '-',
             sub: cls != null
-                ? 'Radius presensi ${cls.location.radiusMeters.toStringAsFixed(0)} m'
+                ? 'Radius presensi ${cls.effectiveLocation.radiusMeters.toStringAsFixed(0)} m'
                 : 'Radius presensi 100 m',
             iconColor: C.darkGreen,
             badgeBg: C.mintSoft,

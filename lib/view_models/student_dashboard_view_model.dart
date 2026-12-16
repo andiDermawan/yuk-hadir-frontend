@@ -97,7 +97,7 @@ class StudentDashboardViewModel extends ChangeNotifier {
   CampusLocation? _resolvePrimaryCampus() {
     for (final cls in _classes) {
       if (cls.sessionStatus == SessionStatus.open) {
-        return cls.location;
+        return cls.effectiveLocation;
       }
     }
     if (_classes.isNotEmpty) {

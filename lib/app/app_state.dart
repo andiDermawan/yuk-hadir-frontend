@@ -223,11 +223,11 @@ class AppState extends ChangeNotifier {
       final security = await locator.authRepository.evaluateDeviceSecurity();
       lastDeviceSecurity = security;
       final snapshot = await locator.locationService.getCurrentLocation(
-        referenceCampus: schedule.location,
+        referenceCampus: schedule.effectiveLocation,
       );
       final eval = GeofenceValidator.evaluateLocation(
         location: snapshot,
-        targetLocation: schedule.location,
+        targetLocation: schedule.effectiveLocation,
         deviceSecurity: security,
         maxAllowedAccuracyMeters: AppConfig.maxGpsAccuracyMeters,
       );

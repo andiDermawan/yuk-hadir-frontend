@@ -161,6 +161,10 @@ class TodayClassSchedule {
 
   SessionStatus get sessionStatus => session?.status ?? SessionStatus.notOpened;
 
+  /// Lokasi yang berlaku saat ini: lokasi sesi (bisa diganti dosen) bila sesi
+  /// sudah dibuka, jika belum maka lokasi default jadwal/mata kuliah.
+  CampusLocation get effectiveLocation => session?.location ?? location;
+
   bool get hasSubmittedAttendance =>
       myAttendanceStatus != AttendanceStatus.belumAbsen &&
       myAttendanceStatus != AttendanceStatus.alpa;

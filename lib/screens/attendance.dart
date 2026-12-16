@@ -283,7 +283,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     if (locationChecking) {
       return (
         title: 'Memeriksa lokasi...',
-        subtitle: 'Mengukur jarak ke ${schedule?.location.name ?? "kampus"}',
+        subtitle: 'Mengukur jarak ke ${schedule?.effectiveLocation.name ?? "kampus"}',
         trailing: const Pill('Cek', C.amberSoft),
         badgeBg: C.amberSoft,
         iconColor: C.ink,
@@ -305,7 +305,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
     return (
       title: 'Cek radius kampus',
       subtitle: schedule != null
-          ? 'Radius ${schedule.location.radiusMeters.toStringAsFixed(0)} m · ${schedule.location.name}'
+          ? 'Radius ${schedule.effectiveLocation.radiusMeters.toStringAsFixed(0)} m · ${schedule.effectiveLocation.name}'
           : 'Menunggu data lokasi',
       trailing: const Pill('Menunggu', C.amberSoft),
       badgeBg: C.amberSoft,
@@ -366,7 +366,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           ),
           CampusMap(
             inside: inside,
-            label: schedule?.location.name ?? 'Area kampus',
+            label: schedule?.effectiveLocation.name ?? 'Area kampus',
           ),
           const SectionHeader('Pemeriksaan syarat presensi'),
           _buildChecksCard(
