@@ -75,6 +75,10 @@ class DeviceSecurityService {
     if (!bypassChecks) {
       try {
         if (Platform.isAndroid) {
+          if (storedId != null && storedId.startsWith('android_')) {
+            // Migrasi ID lama berbasis Build.ID (yang kembar antarperangkat) ke UUID unik.
+            storedId = null;
+          }
           final info = await _deviceInfo.androidInfo;
           deviceName = '${info.brand} ${info.model}'.trim();
         } else if (Platform.isIOS) {
