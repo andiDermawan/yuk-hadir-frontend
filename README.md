@@ -116,7 +116,7 @@ flutter run
 flutter run --dart-define=API_BASE_URL=http://192.168.1.10:8080/api/v1
 
 # 4. Jalankan ke backend produksi (Render)
-flutter run --dart-define=API_BASE_URL=https://<nama-service>.onrender.com/api/v1
+flutter run --dart-define=API_BASE_URL=https://yuk-hadir-backend.onrender.com/api/v1
 ```
 
 > Pastikan URL selalu diakhiri `/api/v1` tanpa *trailing slash*.
@@ -127,10 +127,10 @@ flutter run --dart-define=API_BASE_URL=https://<nama-service>.onrender.com/api/v
 
 ```bash
 # APK Release
-flutter build apk --release --dart-define=API_BASE_URL=https://<nama-service>.onrender.com/api/v1
+flutter build apk --release --dart-define=API_BASE_URL=https://yuk-hadir-backend.onrender.com/api/v1
 
 # App Bundle (Play Store)
-flutter build appbundle --release --dart-define=API_BASE_URL=https://<nama-service>.onrender.com/api/v1
+flutter build appbundle --release --dart-define=API_BASE_URL=https://yuk-hadir-backend.onrender.com/api/v1
 ```
 
 ---
